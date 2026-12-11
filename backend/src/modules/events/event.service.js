@@ -70,3 +70,60 @@ export const getUpcomingEvents = () => {
     ORDER BY julianday(date_time) ASC
   `).all(new Date().toISOString());
 };
+
+export const searchEvents = (filters) => {
+  const conditions = ['julianday(date_time) > julianday(?)'];
+  const parameters = [new Date().toISOString()];
+
+  if (filters.name) {
+    conditions.push("LOWER(name) LIKE LOWER(?) ESCAPE '\\'");
+    parameters.push(`%${filters.name}%`);
+  }
+
+  if (filters.venue) {
+    conditions.push("LOWER(venue) LIKE LOWER(?) ESCAPE '\\'");
+    parameters.push(`%${filters.venue}%`);
+  }
+
+  if (filters.category) {
+    conditions.push("LOWER(category) LIKE LOWER(?) ESCAPE '\\'");
+    parameters.push(`%${filters.category}%`);
+  }
+
+  if (filters.dateFrom) {
+    conditions.push('julianday(date_time) >= julianday(?)');
+    parameters.push(filters.dateFrom);
+  }
+
+  if (filters.dateTo) {
+    conditions.push('julianday(date_time) < julianday(?)');
+    const nextDay = new Date(`${filters.dateTo}T00:00:00Z`);
+    nextDay.setUTCDate(nextDay.getUTCDate() + 1);
+    parameters.push(nextDay.toISOString());
+  }
+
+  if (filters.minPrice !== undefined) {
+    conditions.push('ticket_price >= ?');
+    parameters.push(filters.minPrice);
+  }
+
+  if (filters.maxPrice !== undefined) {
+    conditions.push('ticket_price <= ?');
+    parameters.push(filters.maxPrice);
+  }
+
+  return db.prepare(`
+    SELECT
+      id,
+      event_code,
+      name,
+      venue,
+      category,
+      date_time,
+      ticket_price,
+      available_seats
+    FROM events
+    WHERE ${conditions.join(' AND ')}
+    ORDER BY julianday(date_time) ASC
+  `).all(...parameters);
+};

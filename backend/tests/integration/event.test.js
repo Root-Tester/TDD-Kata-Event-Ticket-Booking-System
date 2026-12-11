@@ -381,3 +381,328 @@ test('should allow public event listing without authentication', async () => {
   assert.equal(response.status, 200);
   assert.equal(response.body.success, true);
 });
+
+// Helper for inserting events specifically for search tests.
+const insertEventForSearchTest = ({
+  eventCode,
+  name,
+  venue,
+  category,
+  dateTime,
+  ticketPrice,
+  availableSeats = 100,
+}) => {
+  return db.prepare(`
+    INSERT INTO events (
+      event_code, name, venue, category,
+      date_time, ticket_price, available_seats
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    eventCode,
+    name,
+    venue,
+    category,
+    dateTime,
+    ticketPrice,
+    availableSeats
+  );
+};
+
+// Generates a future ISO date-time at 12:00 UTC.
+const futureDateForSearchTest = (days) => {
+  const date = new Date();
+  date.setUTCDate(date.getUTCDate() + days);
+  date.setUTCHours(12, 0, 0, 0);
+  return date.toISOString();
+};
+
+test('should search events by case-insensitive partial event name', async () => {
+  insertEventForSearchTest({
+    eventCode: 'EVT-7K4M9Q2PXA',
+    name: 'Technology Conference',
+    venue: 'Hall A',
+    category: 'Technology',
+    dateTime: futureDateForSearchTest(5),
+    ticketPrice: 50000,
+  });
+
+  insertEventForSearchTest({
+    eventCode: 'EVT-8K4M9Q2PXA',
+    name: 'Music Festival',
+    venue: 'Hall B',
+    category: 'Music',
+    dateTime: futureDateForSearchTest(6),
+    ticketPrice: 30000,
+  });
+
+  const response = await request(app)
+    .get('/api/events/search?name=TECHNOLOGY');
+
+  assert.equal(response.status, 200);
+  assert.equal(response.body.success, true);
+  assert.equal(response.body.events.length, 1);
+  assert.equal(response.body.events[0].name, 'Technology Conference');
+});
+
+test('should search events by partial venue name', async () => {
+  insertEventForSearchTest({
+    eventCode: 'EVT-7K4M9Q2PXA',
+    name: 'Developer Meetup',
+    venue: 'Bhilai Convention Center',
+    category: 'Technology',
+    dateTime: futureDateForSearchTest(5),
+    ticketPrice: 20000,
+  });
+
+  const response = await request(app)
+    .get('/api/events/search?venue=convention');
+
+  assert.equal(response.status, 200);
+  assert.equal(response.body.events.length, 1);
+  assert.equal(response.body.events[0].venue, 'Bhilai Convention Center');
+});
+
+test('should search events by case-insensitive category', async () => {
+  insertEventForSearchTest({
+    eventCode: 'EVT-7K4M9Q2PXA',
+    name: 'Developer Meetup',
+    venue: 'Hall A',
+    category: 'Technology',
+    dateTime: futureDateForSearchTest(5),
+    ticketPrice: 20000,
+  });
+
+  const response = await request(app)
+    .get('/api/events/search?category=TECH');
+
+  assert.equal(response.status, 200);
+  assert.equal(response.body.events.length, 1);
+  assert.equal(response.body.events[0].category, 'Technology');
+});
+
+test('should filter events within an inclusive date range', async () => {
+  insertEventForSearchTest({
+    eventCode: 'EVT-7K4M9Q2PXA',
+    name: 'Early Event',
+    venue: 'Hall A',
+    category: 'Technology',
+    dateTime: futureDateForSearchTest(3),
+    ticketPrice: 20000,
+  });
+
+  insertEventForSearchTest({
+    eventCode: 'EVT-8K4M9Q2PXA',
+    name: 'Matching Event',
+    venue: 'Hall B',
+    category: 'Technology',
+    dateTime: futureDateForSearchTest(6),
+    ticketPrice: 30000,
+  });
+
+  insertEventForSearchTest({
+    eventCode: 'EVT-9K4M9Q2PXA',
+    name: 'Late Event',
+    venue: 'Hall C',
+    category: 'Technology',
+    dateTime: futureDateForSearchTest(10),
+    ticketPrice: 40000,
+  });
+
+  const dateFrom = futureDateForSearchTest(5).slice(0, 10);
+  const dateTo = futureDateForSearchTest(7).slice(0, 10);
+
+  const response = await request(app)
+    .get(`/api/events/search?dateFrom=${dateFrom}&dateTo=${dateTo}`);
+
+  assert.equal(response.status, 200);
+  assert.equal(response.body.events.length, 1);
+  assert.equal(response.body.events[0].name, 'Matching Event');
+});
+
+test('should filter events within an inclusive ticket price range', async () => {
+  insertEventForSearchTest({
+    eventCode: 'EVT-7K4M9Q2PXA',
+    name: 'Budget Event',
+    venue: 'Hall A',
+    category: 'Technology',
+    dateTime: futureDateForSearchTest(5),
+    ticketPrice: 5000,
+  });
+
+  insertEventForSearchTest({
+    eventCode: 'EVT-8K4M9Q2PXA',
+    name: 'Matching Event',
+    venue: 'Hall B',
+    category: 'Technology',
+    dateTime: futureDateForSearchTest(6),
+    ticketPrice: 20000,
+  });
+
+  insertEventForSearchTest({
+    eventCode: 'EVT-9K4M9Q2PXA',
+    name: 'Expensive Event',
+    venue: 'Hall C',
+    category: 'Technology',
+    dateTime: futureDateForSearchTest(7),
+    ticketPrice: 60000,
+  });
+
+  const response = await request(app)
+    .get('/api/events/search?minPrice=10000&maxPrice=30000');
+
+  assert.equal(response.status, 200);
+  assert.equal(response.body.events.length, 1);
+  assert.equal(response.body.events[0].name, 'Matching Event');
+});
+
+test('should combine multiple search filters using AND behaviour', async () => {
+  insertEventForSearchTest({
+    eventCode: 'EVT-7K4M9Q2PXA',
+    name: 'Technology Conference',
+    venue: 'Hall A',
+    category: 'Technology',
+    dateTime: futureDateForSearchTest(5),
+    ticketPrice: 20000,
+  });
+
+  insertEventForSearchTest({
+    eventCode: 'EVT-8K4M9Q2PXA',
+    name: 'Technology Conference',
+    venue: 'Hall B',
+    category: 'Technology',
+    dateTime: futureDateForSearchTest(6),
+    ticketPrice: 80000,
+  });
+
+  insertEventForSearchTest({
+    eventCode: 'EVT-9K4M9Q2PXA',
+    name: 'Music Conference',
+    venue: 'Hall C',
+    category: 'Music',
+    dateTime: futureDateForSearchTest(7),
+    ticketPrice: 20000,
+  });
+
+  const response = await request(app)
+    .get('/api/events/search?name=technology&category=technology&maxPrice=50000');
+
+  assert.equal(response.status, 200);
+  assert.equal(response.body.events.length, 1);
+  assert.equal(response.body.events[0].venue, 'Hall A');
+});
+
+test('should reject event search when no filters are supplied', async () => {
+  const response = await request(app)
+    .get('/api/events/search');
+
+  assert.equal(response.status, 400);
+});
+
+test('should reject invalid search filter values', async () => {
+  const response = await request(app)
+    .get('/api/events/search?minPrice=-100');
+
+  assert.equal(response.status, 400);
+});
+
+test('should return an empty array when no events match the search', async () => {
+  const response = await request(app)
+    .get('/api/events/search?name=nonexistent');
+
+  assert.equal(response.status, 200);
+  assert.equal(response.body.success, true);
+  assert.deepEqual(response.body.events, []);
+});
+
+test('should not return past events in search results', async () => {
+  insertEventForSearchTest({
+    eventCode: 'EVT-7K4M9Q2PXA',
+    name: 'Technology Conference',
+    venue: 'Hall A',
+    category: 'Technology',
+    dateTime: new Date(Date.now() - 86400000).toISOString(),
+    ticketPrice: 20000,
+  });
+
+  const response = await request(app)
+    .get('/api/events/search?name=technology');
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(response.body.events, []);
+});
+
+test('should treat percent signs as literal search characters', async () => {
+  insertEventForSearchTest({
+    eventCode: 'EVT-7K4M9Q2PXA',
+    name: '100% Real Tech',
+    venue: 'Hall A',
+    category: 'Technology',
+    dateTime: futureDateForSearchTest(5),
+    ticketPrice: 20000,
+  });
+
+  insertEventForSearchTest({
+    eventCode: 'EVT-8K4M9Q2PXA',
+    name: '1000 Real Tech',
+    venue: 'Hall B',
+    category: 'Technology',
+    dateTime: futureDateForSearchTest(6),
+    ticketPrice: 20000,
+  });
+
+  const response = await request(app)
+    .get('/api/events/search?name=%25');
+
+  assert.equal(response.status, 200);
+  assert.equal(response.body.events.length, 1);
+  assert.equal(response.body.events[0].name, '100% Real Tech');
+});
+
+test('should treat underscores as literal search characters', async () => {
+  insertEventForSearchTest({
+    eventCode: 'EVT-7K4M9Q2PXA',
+    name: 'Tech_Meetup',
+    venue: 'Hall A',
+    category: 'Technology',
+    dateTime: futureDateForSearchTest(5),
+    ticketPrice: 20000,
+  });
+
+  insertEventForSearchTest({
+    eventCode: 'EVT-8K4M9Q2PXA',
+    name: 'TechXMeetup',
+    venue: 'Hall B',
+    category: 'Technology',
+    dateTime: futureDateForSearchTest(6),
+    ticketPrice: 20000,
+  });
+
+  const response = await request(app)
+    .get('/api/events/search?name=_');
+
+  assert.equal(response.status, 200);
+  assert.equal(response.body.events.length, 1);
+  assert.equal(response.body.events[0].name, 'Tech_Meetup');
+});
+
+test('should reject an impossible calendar date in search filters', async () => {
+  const response = await request(app)
+    .get('/api/events/search?dateFrom=2027-02-30');
+
+  assert.equal(response.status, 400);
+});
+
+test('should reject a reversed date range', async () => {
+  const response = await request(app)
+    .get('/api/events/search?dateFrom=2027-02-20&dateTo=2027-02-10');
+
+  assert.equal(response.status, 400);
+});
+
+test('should reject a reversed ticket price range', async () => {
+  const response = await request(app)
+    .get('/api/events/search?minPrice=50000&maxPrice=10000');
+
+  assert.equal(response.status, 400);
+});

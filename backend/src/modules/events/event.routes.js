@@ -13,6 +13,7 @@ import {
   createEvent,
   DuplicateEventCodeError,
   getUpcomingEvents,
+  searchEvents,
 } from './event.service.js';
 
 const router = Router();
@@ -26,6 +27,140 @@ const eventFields = [
   'ticket_price',
   'available_seats',
 ];
+
+const searchFields = [
+  'name',
+  'venue',
+  'category',
+  'dateFrom',
+  'dateTo',
+  'minPrice',
+  'maxPrice',
+];
+
+const isValidDate = (value) => {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+
+  const [year, month, day] = value.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  );
+};
+
+const escapeLikeValue = (value) => {
+  return value.trim().replace(/[\\%_]/g, '\\$&');
+};
+
+router.get('/search', (req, res) => {
+  const queryKeys = Object.keys(req.query);
+  if (
+    queryKeys.length === 0 ||
+    queryKeys.some((key) => !searchFields.includes(key))
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid search filters',
+    });
+  }
+
+  const filters = {};
+
+  for (const field of ['name', 'venue', 'category']) {
+    if (Object.prototype.hasOwnProperty.call(req.query, field)) {
+      const value = req.query[field];
+      if (
+        typeof value !== 'string' ||
+        value.trim().length === 0
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid search filters',
+        });
+      }
+      filters[field] = escapeLikeValue(value);
+    }
+  }
+
+  for (const field of ['dateFrom', 'dateTo']) {
+    if (Object.prototype.hasOwnProperty.call(req.query, field)) {
+      const value = req.query[field];
+      if (!isValidDate(value)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid search filters',
+        });
+      }
+      filters[field] = value;
+    }
+  }
+
+  if (
+    filters.dateFrom &&
+    filters.dateTo &&
+    filters.dateFrom > filters.dateTo
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid search filters',
+    });
+  }
+
+  for (const field of ['minPrice', 'maxPrice']) {
+    if (Object.prototype.hasOwnProperty.call(req.query, field)) {
+      const value = req.query[field];
+      if (
+        typeof value !== 'string' ||
+        !/^\d+$/.test(value)
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid search filters',
+        });
+      }
+
+      const price = Number(value);
+      if (!Number.isSafeInteger(price) || price < 0) {
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid search filters',
+        });
+      }
+      filters[field] = price;
+    }
+  }
+
+  if (
+    filters.minPrice !== undefined &&
+    filters.maxPrice !== undefined &&
+    filters.minPrice > filters.maxPrice
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid search filters',
+    });
+  }
+
+  try {
+    const events = searchEvents(filters);
+
+    return res.status(200).json({
+      success: true,
+      events,
+    });
+  } catch (error) {
+    console.error('Event search failed:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Internal server error',
+    });
+  }
+});
 
 router.get('/', (req, res) => {
   try {
