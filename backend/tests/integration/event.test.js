@@ -1,5 +1,5 @@
 
-import { test, beforeEach } from 'node:test';
+import { test, describe, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
@@ -1018,4 +1018,254 @@ test('should reject a zero event ID during deletion', async () => {
     .set('Authorization', `Bearer ${adminToken}`);
 
   assert.equal(response.status, 400);
+});
+
+describe('POST /api/events/:id/add-seats', () => {
+  test('should allow an admin to add seats and return the updated event', async () => {
+    const createResponse = await request(app)
+      .post('/api/events')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send(validEvent());
+
+    assert.equal(createResponse.status, 201);
+    const eventId = createResponse.body.event.id;
+
+    const response = await request(app)
+      .post(`/api/events/${eventId}/add-seats`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ seats_to_add: 20 });
+
+    assert.equal(response.status, 200);
+    assert.equal(response.body.success, true);
+    assert.equal(response.body.event.available_seats, 120);
+  });
+
+  test('should increment the existing available seats', async () => {
+    const createResponse = await request(app)
+      .post('/api/events')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send(validEvent());
+
+    assert.equal(createResponse.status, 201);
+    const eventId = createResponse.body.event.id;
+
+    await request(app)
+      .post(`/api/events/${eventId}/add-seats`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ seats_to_add: 20 });
+
+    const event = db.prepare(
+      'SELECT available_seats FROM events WHERE id = ?'
+    ).get(eventId);
+
+    assert.equal(event.available_seats, 120);
+  });
+
+  test('should persist the updated seat count in the database', async () => {
+    const createResponse = await request(app)
+      .post('/api/events')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send(validEvent());
+
+    assert.equal(createResponse.status, 201);
+    const eventId = createResponse.body.event.id;
+
+    const response = await request(app)
+      .post(`/api/events/${eventId}/add-seats`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ seats_to_add: 35 });
+
+    assert.equal(response.status, 200);
+
+    const storedEvent = db.prepare(
+      'SELECT available_seats FROM events WHERE id = ?'
+    ).get(eventId);
+
+    assert.equal(storedEvent.available_seats, 135);
+  });
+
+  test('should reject an unauthenticated add-seats request', async () => {
+    const response = await request(app)
+      .post('/api/events/1/add-seats')
+      .send({ seats_to_add: 20 });
+
+    assert.equal(response.status, 401);
+  });
+
+  test('should reject an add-seats request by a customer', async () => {
+    const response = await request(app)
+      .post('/api/events/1/add-seats')
+      .set('Authorization', `Bearer ${customerToken}`)
+      .send({ seats_to_add: 20 });
+
+    assert.equal(response.status, 403);
+  });
+
+  test('should return 404 for a non-existent event ID', async () => {
+    const response = await request(app)
+      .post('/api/events/999999/add-seats')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ seats_to_add: 20 });
+
+    assert.equal(response.status, 404);
+  });
+
+  test('should reject invalid event IDs', async () => {
+    for (const eventId of ['abc', '0', '-1', '1.5', '9007199254740992']) {
+      const response = await request(app)
+        .post(`/api/events/${eventId}/add-seats`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ seats_to_add: 20 });
+
+      assert.equal(response.status, 400);
+    }
+  });
+
+  test('should reject zero seats', async () => {
+    const createResponse = await request(app)
+      .post('/api/events')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send(validEvent());
+
+    assert.equal(createResponse.status, 201);
+    const eventId = createResponse.body.event.id;
+
+    const response = await request(app)
+      .post(`/api/events/${eventId}/add-seats`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ seats_to_add: 0 });
+
+    assert.equal(response.status, 400);
+  });
+
+  test('should reject negative seats', async () => {
+    const createResponse = await request(app)
+      .post('/api/events')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send(validEvent());
+
+    assert.equal(createResponse.status, 201);
+    const eventId = createResponse.body.event.id;
+
+    const response = await request(app)
+      .post(`/api/events/${eventId}/add-seats`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ seats_to_add: -10 });
+
+    assert.equal(response.status, 400);
+  });
+
+  test('should reject decimal seats', async () => {
+    const createResponse = await request(app)
+      .post('/api/events')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send(validEvent());
+
+    assert.equal(createResponse.status, 201);
+    const eventId = createResponse.body.event.id;
+
+    const response = await request(app)
+      .post(`/api/events/${eventId}/add-seats`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ seats_to_add: 10.5 });
+
+    assert.equal(response.status, 400);
+  });
+
+  test('should reject missing seats_to_add', async () => {
+    const createResponse = await request(app)
+      .post('/api/events')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send(validEvent());
+
+    assert.equal(createResponse.status, 201);
+    const eventId = createResponse.body.event.id;
+
+    const response = await request(app)
+      .post(`/api/events/${eventId}/add-seats`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({});
+
+    assert.equal(response.status, 400);
+  });
+
+  test('should reject string seat values', async () => {
+    const createResponse = await request(app)
+      .post('/api/events')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send(validEvent());
+
+    assert.equal(createResponse.status, 201);
+    const eventId = createResponse.body.event.id;
+
+    const response = await request(app)
+      .post(`/api/events/${eventId}/add-seats`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ seats_to_add: '20' });
+
+    assert.equal(response.status, 400);
+  });
+
+  test('should reject unexpected request fields', async () => {
+    const createResponse = await request(app)
+      .post('/api/events')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send(validEvent());
+
+    assert.equal(createResponse.status, 201);
+    const eventId = createResponse.body.event.id;
+
+    const response = await request(app)
+      .post(`/api/events/${eventId}/add-seats`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ seats_to_add: 20, unexpected: true });
+
+    assert.equal(response.status, 400);
+  });
+
+  test('should reject unsafe integers and seat totals outside the safe integer range', async () => {
+    const createResponse = await request(app)
+      .post('/api/events')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send(validEvent());
+
+    assert.equal(createResponse.status, 201);
+    const eventId = createResponse.body.event.id;
+
+    for (const seatsToAdd of [
+      Number.MAX_SAFE_INTEGER + 1,
+      Number.MAX_SAFE_INTEGER,
+    ]) {
+      const response = await request(app)
+        .post(`/api/events/${eventId}/add-seats`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ seats_to_add: seatsToAdd });
+
+      assert.equal(response.status, 400);
+    }
+  });
+
+  test('should reject missing and malformed request bodies', async () => {
+    const createResponse = await request(app)
+      .post('/api/events')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send(validEvent());
+
+    assert.equal(createResponse.status, 201);
+    const eventId = createResponse.body.event.id;
+
+    const missingBodyResponse = await request(app)
+      .post(`/api/events/${eventId}/add-seats`)
+      .set('Authorization', `Bearer ${adminToken}`);
+
+    assert.equal(missingBodyResponse.status, 400);
+
+    const malformedBodyResponse = await request(app)
+      .post(`/api/events/${eventId}/add-seats`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .set('Content-Type', 'application/json')
+      .send('{"seats_to_add":');
+
+    assert.equal(malformedBodyResponse.status, 400);
+  });
 });

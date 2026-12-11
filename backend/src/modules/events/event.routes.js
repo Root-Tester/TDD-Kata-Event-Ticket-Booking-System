@@ -17,6 +17,7 @@ import {
   searchEvents,
   updateEvent,
   deleteEvent,
+  addSeatsToEvent,
 } from './event.service.js';
 
 const router = Router();
@@ -175,6 +176,76 @@ router.get('/', (req, res) => {
     });
   } catch (error) {
     console.error('Event listing failed:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Internal server error',
+    });
+  }
+});
+
+router.post('/:id/add-seats', authenticate, requireAdmin, (req, res) => {
+  if (!/^\d+$/.test(req.params.id)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid event ID',
+    });
+  }
+
+  const eventId = Number(req.params.id);
+  if (!Number.isSafeInteger(eventId) || eventId <= 0) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid event ID',
+    });
+  }
+
+  if (
+    typeof req.body !== 'object' ||
+    req.body === null ||
+    Array.isArray(req.body) ||
+    Object.keys(req.body).length !== 1 ||
+    !Object.prototype.hasOwnProperty.call(req.body, 'seats_to_add')
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid input',
+    });
+  }
+
+  const seatsToAdd = req.body.seats_to_add;
+  if (
+    !Number.isSafeInteger(seatsToAdd) ||
+    seatsToAdd <= 0
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid input',
+    });
+  }
+
+  try {
+    const result = addSeatsToEvent(eventId, seatsToAdd);
+
+    if (result.status === 'not_found') {
+      return res.status(404).json({
+        success: false,
+        message: 'Event not found',
+      });
+    }
+
+    if (result.status === 'overflow') {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid input',
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      event: result.event,
+    });
+  } catch (error) {
+    console.error('Adding seats failed:', error);
     return res.status(500).json({
       success: false,
       message: 'Internal server error',

@@ -191,3 +191,50 @@ export const deleteEvent = (id) => {
 
   return result.changes > 0;
 };
+
+export const addSeatsToEvent = (id, seatsToAdd) => {
+  const addSeats = db.transaction(() => {
+    const event = db.prepare(`
+      SELECT available_seats
+      FROM events
+      WHERE id = ?
+    `).get(id);
+
+    if (!event) {
+      return { status: 'not_found' };
+    }
+
+    if (
+      seatsToAdd > Number.MAX_SAFE_INTEGER - event.available_seats
+    ) {
+      return { status: 'overflow' };
+    }
+
+    const result = db.prepare(`
+      UPDATE events
+      SET
+        available_seats = available_seats + ?,
+        updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+        AND typeof(available_seats) = 'integer'
+        AND available_seats >= 0
+        AND available_seats <= ? - ?
+    `).run(
+      seatsToAdd,
+      id,
+      Number.MAX_SAFE_INTEGER,
+      seatsToAdd
+    );
+
+    if (result.changes === 0) {
+      return { status: 'overflow' };
+    }
+
+    return {
+      status: 'success',
+      event: getEventById(id),
+    };
+  });
+
+  return addSeats();
+};
