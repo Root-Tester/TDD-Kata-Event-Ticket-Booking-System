@@ -18,6 +18,7 @@ import {
   updateEvent,
   deleteEvent,
   addSeatsToEvent,
+  EventHasBookingsError,
 } from './event.service.js';
 
 const router = Router();
@@ -281,6 +282,13 @@ router.delete('/:id', authenticate, requireAdmin, (req, res) => {
 
     return res.status(204).send();
   } catch (error) {
+    if (error instanceof EventHasBookingsError) {
+      return res.status(409).json({
+        success: false,
+        message: 'Event has associated bookings',
+      });
+    }
+
     console.error('Event deletion failed:', error);
     return res.status(500).json({
       success: false,

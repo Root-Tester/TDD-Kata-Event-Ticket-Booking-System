@@ -23,6 +23,7 @@ let adminToken;
 let customerToken;
 
 beforeEach(() => {
+  db.prepare('DELETE FROM bookings').run();
   db.prepare('DELETE FROM events').run();
   db.prepare('DELETE FROM users').run();
 
@@ -1018,6 +1019,55 @@ test('should reject a zero event ID during deletion', async () => {
     .set('Authorization', `Bearer ${adminToken}`);
 
   assert.equal(response.status, 400);
+});
+
+test('should prevent an administrator from deleting an event with a booking', async () => {
+  const createResponse = await request(app)
+    .post('/api/events')
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send(validEvent());
+
+  assert.equal(createResponse.status, 201);
+  const eventId = createResponse.body.event.id;
+
+  const customer = db.prepare(
+    'SELECT id FROM users WHERE email = ?'
+  ).get('customer@example.com');
+
+  const bookingResult = db.prepare(`
+    INSERT INTO bookings (
+      user_id,
+      event_id,
+      quantity,
+      unit_price_snapshot,
+      total_price,
+      status
+    )
+    VALUES (?, ?, ?, ?, ?, ?)
+  `).run(
+    customer.id,
+    eventId,
+    2,
+    50000,
+    100000,
+    'confirmed'
+  );
+
+  const response = await request(app)
+    .delete(`/api/events/${eventId}`)
+    .set('Authorization', `Bearer ${adminToken}`);
+
+  assert.equal(response.status, 409);
+
+  const existingEvent = db.prepare(
+    'SELECT id FROM events WHERE id = ?'
+  ).get(eventId);
+  const existingBooking = db.prepare(
+    'SELECT id FROM bookings WHERE id = ?'
+  ).get(bookingResult.lastInsertRowid);
+
+  assert.ok(existingEvent);
+  assert.ok(existingBooking);
 });
 
 describe('POST /api/events/:id/add-seats', () => {

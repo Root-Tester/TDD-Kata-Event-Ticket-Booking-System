@@ -7,6 +7,13 @@ export class DuplicateEventCodeError extends Error {
   }
 }
 
+export class EventHasBookingsError extends Error {
+  constructor() {
+    super('Event has associated bookings');
+    this.name = 'EventHasBookingsError';
+  }
+}
+
 export const createEvent = (event) => {
   try {
     const result = db.prepare(`
@@ -184,12 +191,27 @@ export const updateEvent = (id, event) => {
 };
 
 export const deleteEvent = (id) => {
-  const result = db.prepare(`
-    DELETE FROM events
-    WHERE id = ?
-  `).run(id);
+  try {
+    const result = db.prepare(`
+      DELETE FROM events
+      WHERE id = ?
+    `).run(id);
 
-  return result.changes > 0;
+    return result.changes > 0;
+  } catch (error) {
+    const isForeignKeyConstraint =
+      error.code === 'SQLITE_CONSTRAINT_FOREIGNKEY' ||
+      (
+        error.code === 'SQLITE_CONSTRAINT_TRIGGER' &&
+        error.message?.includes('FOREIGN KEY constraint failed')
+      );
+
+    if (isForeignKeyConstraint) {
+      throw new EventHasBookingsError();
+    }
+
+    throw error;
+  }
 };
 
 export const addSeatsToEvent = (id, seatsToAdd) => {
