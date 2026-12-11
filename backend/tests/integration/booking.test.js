@@ -49,6 +49,16 @@ const bookingRequest = (eventId, token = customerToken) => {
   return apiRequest;
 };
 
+const cancellationRequest = (bookingId, token = customerToken) => {
+  const apiRequest = request(app).post(
+    `/api/bookings/${bookingId}/cancel`
+  );
+  if (token) {
+    apiRequest.set('Authorization', `Bearer ${token}`);
+  }
+  return apiRequest;
+};
+
 const getBookingCount = () => {
   return db.prepare('SELECT COUNT(*) AS count FROM bookings').get().count;
 };
@@ -84,6 +94,24 @@ const insertBooking = ({
   );
 
   return result.lastInsertRowid;
+};
+
+const createBookingRecord = ({
+  userId = customerId,
+  quantity = 3,
+  availableSeats = 7,
+  dateTime = new Date(Date.now() + 7 * 86400000).toISOString(),
+  status = 'confirmed',
+} = {}) => {
+  const eventId = insertEvent({ availableSeats, dateTime });
+  const bookingId = insertBooking({
+    userId,
+    eventId,
+    quantity,
+    status,
+  });
+
+  return { bookingId, eventId };
 };
 
 beforeEach(() => {
@@ -473,5 +501,207 @@ describe('GET /api/bookings/me', () => {
 
     assert.equal(response.status, 200);
     assert.equal(response.body.bookings[0].id, bookingId);
+  });
+});
+
+describe('POST /api/bookings/:id/cancel', () => {
+  test('allows a customer to cancel their own confirmed booking', async () => {
+    const { bookingId } = createBookingRecord();
+
+    const response = await cancellationRequest(bookingId).send();
+
+    assert.equal(response.status, 200);
+    assert.equal(response.body.success, true);
+  });
+
+  test('changes the booking status to cancelled', async () => {
+    const { bookingId } = createBookingRecord();
+
+    const response = await cancellationRequest(bookingId).send();
+
+    assert.equal(response.status, 200);
+    const booking = db.prepare(
+      'SELECT status FROM bookings WHERE id = ?'
+    ).get(bookingId);
+    assert.equal(booking.status, 'cancelled');
+  });
+
+  test('restores available seats by the original booking quantity', async () => {
+    const { bookingId, eventId } = createBookingRecord({
+      quantity: 4,
+      availableSeats: 6,
+    });
+
+    const response = await cancellationRequest(bookingId).send();
+
+    assert.equal(response.status, 200);
+    const event = db.prepare(
+      'SELECT available_seats FROM events WHERE id = ?'
+    ).get(eventId);
+    assert.equal(event.available_seats, 10);
+  });
+
+  test('rejects an unauthenticated cancellation request', async () => {
+    const { bookingId } = createBookingRecord();
+
+    const response = await cancellationRequest(bookingId, null).send();
+
+    assert.equal(response.status, 401);
+  });
+
+  test('rejects an administrator cancellation request', async () => {
+    const { bookingId } = createBookingRecord();
+
+    const response = await cancellationRequest(bookingId, adminToken).send();
+
+    assert.equal(response.status, 403);
+  });
+
+  test('does not allow a customer to cancel another customer booking', async () => {
+    const otherCustomer = db.prepare(`
+      INSERT INTO users (name, email, password_hash, role)
+      VALUES (?, ?, ?, ?)
+    `).run(
+      'Other Customer',
+      'other-cancellation-customer@example.com',
+      'test-password-hash',
+      'customer'
+    );
+    const { bookingId, eventId } = createBookingRecord({
+      userId: otherCustomer.lastInsertRowid,
+    });
+
+    const response = await cancellationRequest(bookingId).send();
+
+    assert.equal(response.status, 404);
+    assert.equal(response.body.success, false);
+    const booking = db.prepare(
+      'SELECT status FROM bookings WHERE id = ?'
+    ).get(bookingId);
+    const event = db.prepare(
+      'SELECT available_seats FROM events WHERE id = ?'
+    ).get(eventId);
+    assert.equal(booking.status, 'confirmed');
+    assert.equal(event.available_seats, 7);
+  });
+
+  test('returns 404 for a nonexistent booking', async () => {
+    const response = await cancellationRequest(999999).send();
+
+    assert.equal(response.status, 404);
+    assert.equal(response.body.success, false);
+  });
+
+  test('rejects invalid booking IDs', async () => {
+    for (const bookingId of [
+      'not-a-number',
+      '0',
+      '-1',
+      '1.5',
+      '9007199254740992',
+    ]) {
+      const response = await cancellationRequest(bookingId).send();
+
+      assert.equal(response.status, 400, `booking ID: ${bookingId}`);
+    }
+  });
+
+  test('does not cancel a booking that is already cancelled', async () => {
+    const { bookingId, eventId } = createBookingRecord({
+      availableSeats: 10,
+      status: 'cancelled',
+    });
+
+    const response = await cancellationRequest(bookingId).send();
+
+    assert.equal(response.status, 409);
+    const booking = db.prepare(
+      'SELECT status FROM bookings WHERE id = ?'
+    ).get(bookingId);
+    const event = db.prepare(
+      'SELECT available_seats FROM events WHERE id = ?'
+    ).get(eventId);
+    assert.equal(booking.status, 'cancelled');
+    assert.equal(event.available_seats, 10);
+  });
+
+  test('does not cancel a booking after its event has started', async () => {
+    const { bookingId, eventId } = createBookingRecord({
+      availableSeats: 7,
+      dateTime: new Date(Date.now() - 86400000).toISOString(),
+    });
+
+    const response = await cancellationRequest(bookingId).send();
+
+    assert.equal(response.status, 409);
+    const booking = db.prepare(
+      'SELECT status FROM bookings WHERE id = ?'
+    ).get(bookingId);
+    const event = db.prepare(
+      'SELECT available_seats FROM events WHERE id = ?'
+    ).get(eventId);
+    assert.equal(booking.status, 'confirmed');
+    assert.equal(event.available_seats, 7);
+  });
+
+  test('restores inventory only once when duplicate cancellation requests occur', async () => {
+    const { bookingId, eventId } = createBookingRecord({
+      quantity: 4,
+      availableSeats: 6,
+    });
+
+    const responses = await Promise.all([
+      cancellationRequest(bookingId).send(),
+      cancellationRequest(bookingId).send(),
+    ]);
+
+    assert.equal(
+      responses.filter((response) => response.status === 200).length,
+      1
+    );
+    assert.equal(
+      responses.filter((response) => response.status !== 200).length,
+      1
+    );
+
+    const booking = db.prepare(
+      'SELECT status FROM bookings WHERE id = ?'
+    ).get(bookingId);
+    const event = db.prepare(
+      'SELECT available_seats FROM events WHERE id = ?'
+    ).get(eventId);
+    assert.equal(booking.status, 'cancelled');
+    assert.equal(event.available_seats, 10);
+  });
+
+  test('rolls back cancellation when inventory restoration fails', async () => {
+    const { bookingId, eventId } = createBookingRecord();
+    const availableSeatsBefore = db.prepare(
+      'SELECT available_seats FROM events WHERE id = ?'
+    ).get(eventId).available_seats;
+
+    db.exec(`
+      CREATE TEMP TRIGGER fail_cancellation_inventory_update
+      BEFORE UPDATE OF available_seats ON events
+      BEGIN
+        SELECT RAISE(ABORT, 'forced inventory restoration failure');
+      END;
+    `);
+
+    try {
+      const response = await cancellationRequest(bookingId).send();
+
+      assert.equal(response.status, 500);
+      const booking = db.prepare(
+        'SELECT status FROM bookings WHERE id = ?'
+      ).get(bookingId);
+      const event = db.prepare(
+        'SELECT available_seats FROM events WHERE id = ?'
+      ).get(eventId);
+      assert.equal(booking.status, 'confirmed');
+      assert.equal(event.available_seats, availableSeatsBefore);
+    } finally {
+      db.exec('DROP TRIGGER IF EXISTS fail_cancellation_inventory_update');
+    }
   });
 });

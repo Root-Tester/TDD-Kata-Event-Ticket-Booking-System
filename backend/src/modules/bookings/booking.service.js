@@ -127,3 +127,83 @@ export const getBookingsForUser = (userId) => {
     },
   }));
 };
+
+export const cancelBooking = (bookingId, userId) => {
+  const cancelBookingTransaction = db.transaction(() => {
+    const booking = db.prepare(`
+      SELECT
+        b.id,
+        b.user_id,
+        b.event_id,
+        b.quantity,
+        b.status,
+        e.date_time
+      FROM bookings AS b
+      JOIN events AS e ON e.id = b.event_id
+      WHERE b.id = ?
+        AND b.user_id = ?
+    `).get(bookingId, userId);
+
+    if (!booking) {
+      throw createBookingError('BOOKING_NOT_FOUND', 'Booking was not found');
+    }
+
+    if (booking.status !== 'confirmed') {
+      throw createBookingError(
+        'BOOKING_NOT_CANCELLABLE',
+        'Booking cannot be cancelled'
+      );
+    }
+
+    const eventTimestamp = Date.parse(booking.date_time);
+    if (!Number.isFinite(eventTimestamp) || eventTimestamp <= Date.now()) {
+      throw createBookingError(
+        'EVENT_ALREADY_STARTED',
+        'Event has already started'
+      );
+    }
+
+    const statusUpdate = db.prepare(`
+      UPDATE bookings
+      SET status = 'cancelled'
+      WHERE id = ?
+        AND user_id = ?
+        AND status = 'confirmed'
+    `).run(bookingId, userId);
+
+    if (statusUpdate.changes !== 1) {
+      throw createBookingError(
+        'BOOKING_NOT_CANCELLABLE',
+        'Booking cannot be cancelled'
+      );
+    }
+
+    const inventoryUpdate = db.prepare(`
+      UPDATE events
+      SET
+        available_seats = available_seats + ?,
+        updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `).run(booking.quantity, booking.event_id);
+
+    if (inventoryUpdate.changes !== 1) {
+      throw new Error('Failed to restore event inventory');
+    }
+
+    return db.prepare(`
+      SELECT
+        id,
+        user_id,
+        event_id,
+        quantity,
+        unit_price_snapshot,
+        total_price,
+        booked_at,
+        status
+      FROM bookings
+      WHERE id = ?
+    `).get(bookingId);
+  });
+
+  return cancelBookingTransaction.immediate();
+};
