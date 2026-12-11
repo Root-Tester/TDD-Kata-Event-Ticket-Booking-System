@@ -31,3 +31,27 @@ export const createEventsTable = (db) => {
     );
   `);
 };
+
+export const createBookingsTable = (db) => {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS bookings (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL
+        REFERENCES users(id) ON DELETE RESTRICT,
+      event_id INTEGER NOT NULL
+        REFERENCES events(id) ON DELETE RESTRICT,
+      quantity INTEGER NOT NULL
+        CHECK (typeof(quantity) = 'integer' AND quantity >= 1),
+      unit_price_snapshot INTEGER NOT NULL
+        CHECK (
+          typeof(unit_price_snapshot) = 'integer'
+          AND unit_price_snapshot >= 0
+        ),
+      total_price INTEGER NOT NULL
+        CHECK (typeof(total_price) = 'integer' AND total_price >= 0),
+      booked_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      status TEXT NOT NULL DEFAULT 'confirmed'
+        CHECK (status IN ('confirmed', 'cancelled'))
+    );
+  `);
+};
