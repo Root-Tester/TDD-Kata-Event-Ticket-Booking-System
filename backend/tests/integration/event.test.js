@@ -957,3 +957,65 @@ test('should reject an event update with a past date-time', async () => {
 
   assert.equal(response.status, 400);
 });
+
+test('admin should delete an existing event successfully', async () => {
+  const createResponse = await request(app)
+    .post('/api/events')
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send(validEvent());
+
+  assert.equal(createResponse.status, 201);
+
+  const eventId = createResponse.body.event.id;
+
+  const response = await request(app)
+    .delete(`/api/events/${eventId}`)
+    .set('Authorization', `Bearer ${adminToken}`);
+
+  assert.equal(response.status, 204);
+
+  const deletedEvent = db
+    .prepare('SELECT id FROM events WHERE id = ?')
+    .get(eventId);
+
+  assert.equal(deletedEvent, undefined);
+});
+
+test('should reject event deletion without authentication', async () => {
+  const response = await request(app)
+    .delete('/api/events/1');
+
+  assert.equal(response.status, 401);
+});
+
+test('should reject event deletion by a customer', async () => {
+  const response = await request(app)
+    .delete('/api/events/1')
+    .set('Authorization', `Bearer ${customerToken}`);
+
+  assert.equal(response.status, 403);
+});
+
+test('should return 404 when deleting a nonexistent event', async () => {
+  const response = await request(app)
+    .delete('/api/events/999999')
+    .set('Authorization', `Bearer ${adminToken}`);
+
+  assert.equal(response.status, 404);
+});
+
+test('should reject an invalid event ID during deletion', async () => {
+  const response = await request(app)
+    .delete('/api/events/abc')
+    .set('Authorization', `Bearer ${adminToken}`);
+
+  assert.equal(response.status, 400);
+});
+
+test('should reject a zero event ID during deletion', async () => {
+  const response = await request(app)
+    .delete('/api/events/0')
+    .set('Authorization', `Bearer ${adminToken}`);
+
+  assert.equal(response.status, 400);
+});

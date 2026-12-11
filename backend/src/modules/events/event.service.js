@@ -182,3 +182,12 @@ export const updateEvent = (id, event) => {
     throw error;
   }
 };
+
+export const deleteEvent = (id) => {
+  const result = db.prepare(`
+    DELETE FROM events
+    WHERE id = ?
+  `).run(id);
+
+  return result.changes > 0;
+};

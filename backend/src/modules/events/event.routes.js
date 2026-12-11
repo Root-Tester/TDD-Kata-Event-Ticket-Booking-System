@@ -16,6 +16,7 @@ import {
   getEventById,
   searchEvents,
   updateEvent,
+  deleteEvent,
 } from './event.service.js';
 
 const router = Router();
@@ -174,6 +175,42 @@ router.get('/', (req, res) => {
     });
   } catch (error) {
     console.error('Event listing failed:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Internal server error',
+    });
+  }
+});
+
+router.delete('/:id', authenticate, requireAdmin, (req, res) => {
+  if (!/^\d+$/.test(req.params.id)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid event ID',
+    });
+  }
+
+  const eventId = Number(req.params.id);
+  if (!Number.isSafeInteger(eventId) || eventId <= 0) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid event ID',
+    });
+  }
+
+  try {
+    const deleted = deleteEvent(eventId);
+
+    if (!deleted) {
+      return res.status(404).json({
+        success: false,
+        message: 'Event not found',
+      });
+    }
+
+    return res.status(204).send();
+  } catch (error) {
+    console.error('Event deletion failed:', error);
     return res.status(500).json({
       success: false,
       message: 'Internal server error',
