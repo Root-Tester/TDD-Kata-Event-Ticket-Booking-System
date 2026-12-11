@@ -2,6 +2,13 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {validateEventName} from '../../src/modules/events/event.validation.js';
 import {validateEventCode} from '../../src/modules/events/event.validation.js';
+import {
+    validateEventVenue,
+    validateEventCategory,
+    validateEventDateTime,
+    validateTicketPrice,
+    validateAvailableSeats,
+} from '../../src/modules/events/event.validation.js';
 
 test('test should accept a non-empty event name', () => {
     assert.equal(validateEventName('Tech Conference'), true);
@@ -33,4 +40,156 @@ test('should reject lowercase event code', () => {
 
 test('should reject ambiguous characters', () => {
     assert.equal(validateEventCode('EVT-7K4M9Q2PO'), false);
+});
+
+//Event Venue Validation
+test('should accept a valid event venue', () => {
+    assert.equal(validateEventVenue('Convention Center'), true);
+});
+
+test('should reject an empty event venue', () => {
+    assert.equal(validateEventVenue(' '), false);
+});
+
+test('should reject a numeric event venue', () => {
+    assert.equal(validateEventVenue(42), false);
+});
+
+test('should reject a null event venue', () => {
+    assert.equal(validateEventVenue(null), false);
+});
+
+//Event Category Validation
+test('should accept a valid event category', () => {
+    assert.equal(validateEventCategory('Technology'), true);
+});
+
+test('should reject an empty event category', () => {
+    assert.equal(validateEventCategory(''), false);
+});
+
+test('should reject a numeric event category', () => {
+    assert.equal(validateEventCategory(42), false);
+});
+
+test('should reject a null event category', () => {
+    assert.equal(validateEventCategory(null), false);
+});
+
+//Event Date and Time Validation
+test('should accept a future event date and time', () => {
+    const futureDate = new Date(Date.now() + 86400000).toISOString();
+    assert.equal(validateEventDateTime(futureDate), true);
+});
+
+test('should reject an invalid event date and time', () => {
+    assert.equal(validateEventDateTime('not-a-date'), false);
+});
+
+test('should reject a past event date and time', () => {
+    const pastDate = new Date(Date.now() - 86400000).toISOString();
+    assert.equal(validateEventDateTime(pastDate), false);
+});
+
+test('should reject February 30', () => {
+    const nextYear = new Date().getUTCFullYear() + 1;
+    assert.equal(
+        validateEventDateTime(`${nextYear}-02-30T12:00:00Z`),
+        false
+    );
+});
+
+test('should reject a future date-time without timezone information', () => {
+    const futureDateWithoutTimezone = new Date(Date.now() + 86400000)
+        .toISOString()
+        .slice(0, -1);
+    assert.equal(validateEventDateTime(futureDateWithoutTimezone), false);
+});
+
+test('should reject a non-string date-time', () => {
+    assert.equal(validateEventDateTime(123456789), false);
+});
+
+test('should accept a future ISO date-time with Z timezone', () => {
+    const futureDate = new Date(Date.now() + 86400000).toISOString();
+    assert.equal(validateEventDateTime(futureDate), true);
+});
+
+const futureDateTimeWithOffset = (offsetMinutes) => {
+    const futureTimestamp = Date.now() + 86400000;
+    const localDateTime = new Date(
+        futureTimestamp + offsetMinutes * 60000
+    ).toISOString().slice(0, -1);
+    const sign = offsetMinutes >= 0 ? '+' : '-';
+    const absoluteOffset = Math.abs(offsetMinutes);
+    const hours = String(Math.floor(absoluteOffset / 60)).padStart(2, '0');
+    const minutes = String(absoluteOffset % 60).padStart(2, '0');
+
+    return `${localDateTime}${sign}${hours}:${minutes}`;
+};
+
+test('should accept a future ISO date-time with +05:30 timezone', () => {
+    assert.equal(validateEventDateTime(futureDateTimeWithOffset(330)), true);
+});
+
+test('should reject an invalid +15:00 timezone offset', () => {
+    assert.equal(validateEventDateTime(futureDateTimeWithOffset(900)), false);
+});
+
+//Ticket Price Validation (paise)
+test('should accept a valid ticket price', () => {
+    assert.equal(validateTicketPrice(50000), true);
+});
+
+test('should accept a zero ticket price for free events', () => {
+    assert.equal(validateTicketPrice(0), true);
+});
+
+test('should reject a negative ticket price', () => {
+    assert.equal(validateTicketPrice(-100), false);
+});
+
+test('should reject a non-integer ticket price', () => {
+    assert.equal(validateTicketPrice(100.5), false);
+});
+
+test('should reject NaN as a ticket price', () => {
+    assert.equal(validateTicketPrice(NaN), false);
+});
+
+test('should reject Infinity as a ticket price', () => {
+    assert.equal(validateTicketPrice(Infinity), false);
+});
+
+test('should reject a numeric string as a ticket price', () => {
+    assert.equal(validateTicketPrice('50000'), false);
+});
+
+//Available Seats Validation
+test('should accept a valid number of available seats', () => {
+    assert.equal(validateAvailableSeats(100), true);
+});
+
+test('should reject a zero available seats when creating an event', () => {
+    assert.equal(validateAvailableSeats(0), false);
+});
+
+test('should reject a negative seat count', () => {
+    assert.equal(validateAvailableSeats(-5), false);
+});
+
+test('should reject a non-integer seat count', () => {
+    assert.equal(validateAvailableSeats(10.5), false);
+});
+
+test('should reject NaN as an available seat count', () => {
+    assert.equal(validateAvailableSeats(NaN), false);
+});
+
+test('should reject Infinity as an available seat count', () => {
+    assert.equal(validateAvailableSeats(Infinity), false);
+});
+
+test('should reject a numeric string as an available seat count', () => {
+    assert.equal(validateAvailableSeats('100'), false);
 });
