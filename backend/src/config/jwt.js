@@ -18,3 +18,7 @@ export const signAuthToken = (user) => {
     }
   );
 };
+
+export const verifyAuthToken = (token) => {
+  return jwt.verify(token, JWT_SECRET);
+};
