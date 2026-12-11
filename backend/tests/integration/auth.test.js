@@ -118,3 +118,63 @@ test('should never expose the password or password hash in the response', async 
   assert.equal(response.body.user?.password, undefined);
   assert.equal(response.body.user?.password_hash, undefined);
 });
+
+
+test('should log in a registered user with valid credentials', async () => {
+  await request(app)
+    .post('/api/auth/register')
+    .send(validUser);
+
+  const response = await request(app)
+    .post('/api/auth/login')
+    .send({
+      email: validUser.email,
+      password: validUser.password,
+    });
+
+  assert.equal(response.status, 200);
+  assert.equal(typeof response.body.token, 'string');
+  assert.ok(response.body.token.length > 0);
+  assert.equal(response.body.user.email, validUser.email);
+  assert.equal(response.body.user.password, undefined);
+  assert.equal(response.body.user.password_hash, undefined);
+});
+
+test('should reject login with an incorrect password', async () => {
+  await request(app)
+    .post('/api/auth/register')
+    .send(validUser);
+
+  const response = await request(app)
+    .post('/api/auth/login')
+    .send({
+      email: validUser.email,
+      password: 'WrongPassword123',
+    });
+
+  assert.equal(response.status, 401);
+  assert.equal(response.body.message, 'Invalid email or password');
+});
+
+test('should reject login for an unregistered email', async () => {
+  const response = await request(app)
+    .post('/api/auth/login')
+    .send({
+      email: 'unknown@example.com',
+      password: 'Password123',
+    });
+
+  assert.equal(response.status, 401);
+  assert.equal(response.body.message, 'Invalid email or password');
+});
+
+test('should reject login with an invalid email format', async () => {
+  const response = await request(app)
+    .post('/api/auth/login')
+    .send({
+      email: 'invalid-email',
+      password: 'Password123',
+    });
+
+  assert.equal(response.status, 400);
+});
