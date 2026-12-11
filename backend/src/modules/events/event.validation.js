@@ -88,3 +88,9 @@ export function validateTicketPrice(price) {
 export function validateAvailableSeats(seats) {
     return Number.isInteger(seats) && seats > 0;
 }
+
+export function validateBookingQuantity(quantity) {
+    return typeof quantity === 'number' &&
+        Number.isSafeInteger(quantity) &&
+        quantity >= 1;
+}

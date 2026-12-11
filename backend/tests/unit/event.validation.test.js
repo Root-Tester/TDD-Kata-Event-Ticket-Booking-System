@@ -8,6 +8,7 @@ import {
     validateEventDateTime,
     validateTicketPrice,
     validateAvailableSeats,
+    validateBookingQuantity,
 } from '../../src/modules/events/event.validation.js';
 
 test('test should accept a non-empty event name', () => {
@@ -192,4 +193,51 @@ test('should reject Infinity as an available seat count', () => {
 
 test('should reject a numeric string as an available seat count', () => {
     assert.equal(validateAvailableSeats('100'), false);
+});
+
+//Booking Quantity Validation
+test('should accept positive integer booking quantities', () => {
+    assert.equal(validateBookingQuantity(1), true);
+    assert.equal(validateBookingQuantity(2), true);
+    assert.equal(validateBookingQuantity(10), true);
+});
+
+test('should accept the maximum safe integer booking quantity', () => {
+    assert.equal(validateBookingQuantity(Number.MAX_SAFE_INTEGER), true);
+});
+
+test('should reject zero booking quantity', () => {
+    assert.equal(validateBookingQuantity(0), false);
+});
+
+test('should reject negative booking quantities', () => {
+    assert.equal(validateBookingQuantity(-1), false);
+});
+
+test('should reject decimal booking quantities', () => {
+    assert.equal(validateBookingQuantity(1.5), false);
+});
+
+test('should reject numeric string booking quantities', () => {
+    assert.equal(validateBookingQuantity('2'), false);
+});
+
+test('should reject null booking quantity', () => {
+    assert.equal(validateBookingQuantity(null), false);
+});
+
+test('should reject undefined booking quantity', () => {
+    assert.equal(validateBookingQuantity(undefined), false);
+});
+
+test('should reject NaN booking quantity', () => {
+    assert.equal(validateBookingQuantity(NaN), false);
+});
+
+test('should reject Infinity booking quantity', () => {
+    assert.equal(validateBookingQuantity(Infinity), false);
+});
+
+test('should reject unsafe integer booking quantities', () => {
+    assert.equal(validateBookingQuantity(Number.MAX_SAFE_INTEGER + 1), false);
 });
