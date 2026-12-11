@@ -8,7 +8,9 @@ import {
   validateAvailableSeats,
   validateEventName,
   validateEventCode,
+  validateBookingQuantity,
 } from './event.validation.js';
+import { createBooking } from '../bookings/booking.service.js';
 import {
   createEvent,
   DuplicateEventCodeError,
@@ -177,6 +179,81 @@ router.get('/', (req, res) => {
     });
   } catch (error) {
     console.error('Event listing failed:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Internal server error',
+    });
+  }
+});
+
+router.post('/:id/book', authenticate, async (req, res) => {
+  if (req.user.role !== 'customer') {
+    return res.status(403).json({
+      success: false,
+      message: 'Forbidden',
+    });
+  }
+
+  if (!/^\d+$/.test(req.params.id)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid event ID',
+    });
+  }
+
+  const eventId = Number(req.params.id);
+  if (!Number.isSafeInteger(eventId) || eventId <= 0) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid event ID',
+    });
+  }
+
+  if (
+    typeof req.body !== 'object' ||
+    req.body === null ||
+    Array.isArray(req.body) ||
+    Object.keys(req.body).length !== 1 ||
+    !Object.prototype.hasOwnProperty.call(req.body, 'quantity')
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid input',
+    });
+  }
+
+  const { quantity } = req.body;
+  if (!validateBookingQuantity(quantity)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid input',
+    });
+  }
+
+  try {
+    const booking = await createBooking(req.user.id, eventId, quantity);
+    return res.status(201).json({
+      success: true,
+      booking,
+    });
+  } catch (error) {
+    const statusByErrorCode = {
+      EVENT_NOT_FOUND: 404,
+      INVALID_QUANTITY: 400,
+      INSUFFICIENT_SEATS: 409,
+      EVENT_ALREADY_STARTED: 409,
+      TOTAL_PRICE_OVERFLOW: 400,
+    };
+    const status = statusByErrorCode[error.code];
+
+    if (status) {
+      return res.status(status).json({
+        success: false,
+        message: 'Booking could not be completed',
+      });
+    }
+
+    console.error('Booking creation failed:', error);
     return res.status(500).json({
       success: false,
       message: 'Internal server error',
