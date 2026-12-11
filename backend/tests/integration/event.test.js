@@ -706,3 +706,254 @@ test('should reject a reversed ticket price range', async () => {
 
   assert.equal(response.status, 400);
 });
+
+test('admin should update an existing event successfully', async () => {
+  const event = validEvent();
+
+  // First, create an event.
+  const createResponse = await request(app)
+    .post('/api/events')
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send(event);
+
+  assert.equal(createResponse.status, 201);
+
+  const eventId = createResponse.body.event.id;
+
+  // Prepare updated event details.
+  const updatedEvent = {
+    ...event,
+    name: 'Updated Technology Conference',
+    venue: 'New Convention Center',
+    category: 'Education',
+    ticket_price: 75000,
+    available_seats: 150,
+  };
+
+  // Attempt to update the event.
+  const updateResponse = await request(app)
+    .put(`/api/events/${eventId}`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send(updatedEvent);
+
+  assert.equal(updateResponse.status, 200);
+  assert.equal(updateResponse.body.success, true);
+  assert.equal(updateResponse.body.event.event_code, updatedEvent.event_code);
+  assert.equal(updateResponse.body.event.name, updatedEvent.name);
+  assert.equal(updateResponse.body.event.venue, updatedEvent.venue);
+  assert.equal(updateResponse.body.event.category, updatedEvent.category);
+  assert.equal(updateResponse.body.event.date_time, updatedEvent.date_time);
+  assert.equal(updateResponse.body.event.ticket_price, updatedEvent.ticket_price);
+  assert.equal(updateResponse.body.event.available_seats, updatedEvent.available_seats);
+});
+
+test('should reject event update without authentication', async () => {
+  const event = validEvent();
+
+  const createResponse = await request(app)
+    .post('/api/events')
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send(event);
+
+  const eventId = createResponse.body.event.id;
+
+  const response = await request(app)
+    .put(`/api/events/${eventId}`)
+    .send(event);
+
+  assert.equal(response.status, 401);
+});
+
+test('should reject event update by a customer', async () => {
+  const event = validEvent();
+
+  const createResponse = await request(app)
+    .post('/api/events')
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send(event);
+
+  const eventId = createResponse.body.event.id;
+
+  const response = await request(app)
+    .put(`/api/events/${eventId}`)
+    .set('Authorization', `Bearer ${customerToken}`)
+    .send(event);
+
+  assert.equal(response.status, 403);
+});
+
+test('should return 404 when updating a nonexistent event', async () => {
+  const response = await request(app)
+    .put('/api/events/999999')
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send(validEvent());
+
+  assert.equal(response.status, 404);
+});
+
+test('should reject an invalid event ID', async () => {
+  const response = await request(app)
+    .put('/api/events/abc')
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send(validEvent());
+
+  assert.equal(response.status, 400);
+});
+
+test('should reject an event update with missing fields', async () => {
+  const event = validEvent();
+  delete event.venue;
+
+  const response = await request(app)
+    .put('/api/events/1')
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send(event);
+
+  assert.equal(response.status, 400);
+});
+
+test('should reject an event update with unexpected fields', async () => {
+  const event = {
+    ...validEvent(),
+    unexpected_field: 'not allowed',
+  };
+
+  const response = await request(app)
+    .put('/api/events/1')
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send(event);
+
+  assert.equal(response.status, 400);
+});
+
+test('should reject an event update with an empty name', async () => {
+  const event = {
+    ...validEvent(),
+    name: '   ',
+  };
+
+  const response = await request(app)
+    .put('/api/events/1')
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send(event);
+
+  assert.equal(response.status, 400);
+});
+
+test('should reject an event update with a duplicate event code', async () => {
+  const firstEvent = validEvent();
+
+  const firstResponse = await request(app)
+    .post('/api/events')
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send(firstEvent);
+
+  assert.equal(firstResponse.status, 201);
+
+  const secondEvent = {
+    ...validEvent(),
+    event_code: 'EVT-8K4M9Q2PXA',
+    name: 'Second Event',
+  };
+
+  const secondResponse = await request(app)
+    .post('/api/events')
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send(secondEvent);
+
+  assert.equal(secondResponse.status, 201);
+
+  const response = await request(app)
+    .put(`/api/events/${secondResponse.body.event.id}`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({
+      ...secondEvent,
+      event_code: firstEvent.event_code,
+    });
+
+  assert.equal(response.status, 409);
+});
+
+test('should reject an event update with a negative ticket price', async () => {
+  const response = await request(app)
+    .put('/api/events/1')
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({
+      ...validEvent(),
+      ticket_price: -100,
+    });
+
+  assert.equal(response.status, 400);
+});
+
+test('should reject an event update with a decimal ticket price', async () => {
+  const response = await request(app)
+    .put('/api/events/1')
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({
+      ...validEvent(),
+      ticket_price: 100.5,
+    });
+
+  assert.equal(response.status, 400);
+});
+
+test('should reject an event update with zero available seats', async () => {
+  const response = await request(app)
+    .put('/api/events/1')
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({
+      ...validEvent(),
+      available_seats: 0,
+    });
+
+  assert.equal(response.status, 400);
+});
+
+test('should reject an event update with negative available seats', async () => {
+  const response = await request(app)
+    .put('/api/events/1')
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({
+      ...validEvent(),
+      available_seats: -5,
+    });
+
+  assert.equal(response.status, 400);
+});
+
+test('should reject an event update with an invalid event code', async () => {
+  const response = await request(app)
+    .put('/api/events/1')
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({
+      ...validEvent(),
+      event_code: 'INVALID-CODE',
+    });
+
+  assert.equal(response.status, 400);
+});
+
+test('should reject an event update with an invalid date-time', async () => {
+  const response = await request(app)
+    .put('/api/events/1')
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({
+      ...validEvent(),
+      date_time: 'not-a-valid-date',
+    });
+
+  assert.equal(response.status, 400);
+});
+
+test('should reject an event update with a past date-time', async () => {
+  const response = await request(app)
+    .put('/api/events/1')
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({
+      ...validEvent(),
+      date_time: new Date(Date.now() - 86400000).toISOString(),
+    });
+
+  assert.equal(response.status, 400);
+});

@@ -127,3 +127,58 @@ export const searchEvents = (filters) => {
     ORDER BY julianday(date_time) ASC
   `).all(...parameters);
 };
+
+export const getEventById = (id) => {
+  return db.prepare(`
+    SELECT
+      id,
+      event_code,
+      name,
+      venue,
+      category,
+      date_time,
+      ticket_price,
+      available_seats
+    FROM events
+    WHERE id = ?
+  `).get(id);
+};
+
+export const updateEvent = (id, event) => {
+  try {
+    const result = db.prepare(`
+      UPDATE events
+      SET
+        event_code = ?,
+        name = ?,
+        venue = ?,
+        category = ?,
+        date_time = ?,
+        ticket_price = ?,
+        available_seats = ?,
+        updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `).run(
+      event.event_code.trim(),
+      event.name.trim(),
+      event.venue.trim(),
+      event.category.trim(),
+      event.date_time,
+      event.ticket_price,
+      event.available_seats,
+      id
+    );
+
+    if (result.changes === 0) {
+      return null;
+    }
+
+    return getEventById(id);
+  } catch (error) {
+    if (error.code === 'SQLITE_CONSTRAINT_UNIQUE') {
+      throw new DuplicateEventCodeError();
+    }
+
+    throw error;
+  }
+};

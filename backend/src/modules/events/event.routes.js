@@ -13,7 +13,9 @@ import {
   createEvent,
   DuplicateEventCodeError,
   getUpcomingEvents,
+  getEventById,
   searchEvents,
+  updateEvent,
 } from './event.service.js';
 
 const router = Router();
@@ -172,6 +174,97 @@ router.get('/', (req, res) => {
     });
   } catch (error) {
     console.error('Event listing failed:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Internal server error',
+    });
+  }
+});
+
+router.put('/:id', authenticate, requireAdmin, (req, res) => {
+  if (!/^\d+$/.test(req.params.id)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid event ID',
+    });
+  }
+
+  const eventId = Number(req.params.id);
+  if (!Number.isSafeInteger(eventId) || eventId <= 0) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid event ID',
+    });
+  }
+
+  if (
+    typeof req.body !== 'object' ||
+    req.body === null ||
+    Array.isArray(req.body)
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid input',
+    });
+  }
+
+  const keys = Object.keys(req.body);
+  if (
+    keys.length !== eventFields.length ||
+    eventFields.some((field) => !Object.prototype.hasOwnProperty.call(req.body, field)) ||
+    keys.some((field) => !eventFields.includes(field))
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid input',
+    });
+  }
+
+  const event = {
+    ...req.body,
+    event_code: typeof req.body.event_code === 'string'
+      ? req.body.event_code.trim()
+      : req.body.event_code,
+  };
+  const valid =
+    validateEventCode(event.event_code) &&
+    validateEventName(event.name) &&
+    validateEventVenue(event.venue) &&
+    validateEventCategory(event.category) &&
+    validateEventDateTime(event.date_time) &&
+    validateTicketPrice(event.ticket_price) &&
+    validateAvailableSeats(event.available_seats);
+
+  if (!valid) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid input',
+    });
+  }
+
+  if (!getEventById(eventId)) {
+    return res.status(404).json({
+      success: false,
+      message: 'Event not found',
+    });
+  }
+
+  try {
+    const updatedEvent = updateEvent(eventId, event);
+
+    return res.status(200).json({
+      success: true,
+      event: updatedEvent,
+    });
+  } catch (error) {
+    if (error instanceof DuplicateEventCodeError) {
+      return res.status(409).json({
+        success: false,
+        message: 'Event code is already registered',
+      });
+    }
+
+    console.error('Event update failed:', error);
     return res.status(500).json({
       success: false,
       message: 'Internal server error',
