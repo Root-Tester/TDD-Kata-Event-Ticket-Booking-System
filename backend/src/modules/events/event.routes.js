@@ -12,6 +12,7 @@ import {
 import {
   createEvent,
   DuplicateEventCodeError,
+  getUpcomingEvents,
 } from './event.service.js';
 
 const router = Router();
@@ -25,6 +26,23 @@ const eventFields = [
   'ticket_price',
   'available_seats',
 ];
+
+router.get('/', (req, res) => {
+  try {
+    const events = getUpcomingEvents();
+
+    return res.status(200).json({
+      success: true,
+      events,
+    });
+  } catch (error) {
+    console.error('Event listing failed:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Internal server error',
+    });
+  }
+});
 
 router.post('/', authenticate, requireAdmin, (req, res) => {
   if (

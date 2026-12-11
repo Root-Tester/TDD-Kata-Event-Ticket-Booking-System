@@ -299,3 +299,85 @@ test('should reject an event with negative available seats', async () => {
 
   assert.equal(response.status, 400);
 });
+
+test('should publicly list only upcoming events in chronological order', async () => {
+  const now = Date.now();
+
+  const insertEvent = db.prepare(`
+    INSERT INTO events (
+      event_code, name, venue, category,
+      date_time, ticket_price, available_seats
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `);
+
+  // Insert a later upcoming event first.
+  insertEvent.run(
+    'EVT-7K4M9Q2PXA',
+    'Later Conference',
+    'Venue B',
+    'Technology',
+    new Date(now + 10 * 86400000).toISOString(),
+    50000,
+    100
+  );
+
+  // Insert a past event.
+  insertEvent.run(
+    'EVT-8K4M9Q2PXA',
+    'Past Conference',
+    'Venue C',
+    'Technology',
+    new Date(now - 86400000).toISOString(),
+    30000,
+    50
+  );
+
+  // Insert an earlier upcoming event.
+  insertEvent.run(
+    'EVT-9K4M9Q2PXA',
+    'Earlier Conference',
+    'Venue A',
+    'Technology',
+    new Date(now + 5 * 86400000).toISOString(),
+    40000,
+    75
+  );
+
+  const response = await request(app)
+    .get('/api/events');
+
+  assert.equal(response.status, 200);
+  assert.equal(response.body.success, true);
+  assert.equal(response.body.events.length, 2);
+
+  assert.equal(response.body.events[0].name, 'Earlier Conference');
+  assert.equal(response.body.events[1].name, 'Later Conference');
+
+  assert.equal(
+    Object.hasOwn(response.body.events[0], 'created_at'),
+    false
+  );
+
+  assert.equal(
+    Object.hasOwn(response.body.events[0], 'updated_at'),
+    false
+  );
+});
+
+test('should return an empty array when no upcoming events exist', async () => {
+  const response = await request(app)
+    .get('/api/events');
+
+  assert.equal(response.status, 200);
+  assert.equal(response.body.success, true);
+  assert.deepEqual(response.body.events, []);
+});
+
+test('should allow public event listing without authentication', async () => {
+  const response = await request(app)
+    .get('/api/events');
+
+  assert.equal(response.status, 200);
+  assert.equal(response.body.success, true);
+});

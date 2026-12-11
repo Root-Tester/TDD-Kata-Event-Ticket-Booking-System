@@ -53,3 +53,20 @@ export const createEvent = (event) => {
     throw error;
   }
 };
+
+export const getUpcomingEvents = () => {
+  return db.prepare(`
+    SELECT
+      id,
+      event_code,
+      name,
+      venue,
+      category,
+      date_time,
+      ticket_price,
+      available_seats
+    FROM events
+    WHERE julianday(date_time) > julianday(?)
+    ORDER BY julianday(date_time) ASC
+  `).all(new Date().toISOString());
+};
