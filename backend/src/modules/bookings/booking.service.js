@@ -80,3 +80,50 @@ export const createBooking = async (userId, eventId, quantity) => {
 
   return createBookingTransaction.immediate();
 };
+
+export const getBookingsForUser = (userId) => {
+  const rows = db.prepare(`
+    SELECT
+      b.id,
+      b.user_id,
+      b.event_id,
+      b.quantity,
+      b.unit_price_snapshot,
+      b.total_price,
+      b.booked_at,
+      b.status,
+      e.id AS details_event_id,
+      e.event_code AS details_event_code,
+      e.name AS details_event_name,
+      e.venue AS details_event_venue,
+      e.category AS details_event_category,
+      e.date_time AS details_event_date_time,
+      e.ticket_price AS details_event_ticket_price,
+      e.available_seats AS details_event_available_seats
+    FROM bookings AS b
+    JOIN events AS e ON e.id = b.event_id
+    WHERE b.user_id = ?
+    ORDER BY b.booked_at DESC, b.id DESC
+  `).all(userId);
+
+  return rows.map((row) => ({
+    id: row.id,
+    user_id: row.user_id,
+    event_id: row.event_id,
+    quantity: row.quantity,
+    unit_price_snapshot: row.unit_price_snapshot,
+    total_price: row.total_price,
+    booked_at: row.booked_at,
+    status: row.status,
+    event: {
+      id: row.details_event_id,
+      event_code: row.details_event_code,
+      name: row.details_event_name,
+      venue: row.details_event_venue,
+      category: row.details_event_category,
+      date_time: row.details_event_date_time,
+      ticket_price: row.details_event_ticket_price,
+      available_seats: row.details_event_available_seats,
+    },
+  }));
+};

@@ -53,6 +53,39 @@ const getBookingCount = () => {
   return db.prepare('SELECT COUNT(*) AS count FROM bookings').get().count;
 };
 
+const insertBooking = ({
+  userId = customerId,
+  eventId,
+  quantity = 1,
+  unitPriceSnapshot = 50000,
+  totalPrice = quantity * unitPriceSnapshot,
+  bookedAt = '2026-12-01T10:00:00.000Z',
+  status = 'confirmed',
+}) => {
+  const result = db.prepare(`
+    INSERT INTO bookings (
+      user_id,
+      event_id,
+      quantity,
+      unit_price_snapshot,
+      total_price,
+      booked_at,
+      status
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    userId,
+    eventId,
+    quantity,
+    unitPriceSnapshot,
+    totalPrice,
+    bookedAt,
+    status
+  );
+
+  return result.lastInsertRowid;
+};
+
 beforeEach(() => {
   db.prepare('DELETE FROM bookings').run();
   db.prepare('DELETE FROM events').run();
@@ -264,5 +297,181 @@ describe('POST /api/events/:id/book', () => {
       'SELECT available_seats FROM events WHERE id = ?'
     ).get(eventId);
     assert.equal(event.available_seats, 10);
+  });
+});
+
+describe('GET /api/bookings/me', () => {
+  test('allows an authenticated customer to retrieve their bookings', async () => {
+    const eventId = insertEvent();
+    insertBooking({ eventId });
+
+    const response = await request(app)
+      .get('/api/bookings/me')
+      .set('Authorization', `Bearer ${customerToken}`);
+
+    assert.equal(response.status, 200);
+    assert.equal(response.body.success, true);
+    assert.equal(response.body.bookings.length, 1);
+  });
+
+  test('returns booking details with associated event information', async () => {
+    const eventId = insertEvent({
+      ticketPrice: 1250,
+      availableSeats: 8,
+    });
+    const bookingId = insertBooking({
+      eventId,
+      quantity: 2,
+      unitPriceSnapshot: 1250,
+      totalPrice: 2500,
+      bookedAt: '2026-12-02T11:30:00.000Z',
+    });
+
+    const response = await request(app)
+      .get('/api/bookings/me')
+      .set('Authorization', `Bearer ${customerToken}`);
+
+    assert.equal(response.status, 200);
+    const booking = response.body.bookings[0];
+    assert.equal(booking.id, bookingId);
+    assert.equal(booking.user_id, customerId);
+    assert.equal(booking.event_id, eventId);
+    assert.equal(booking.quantity, 2);
+    assert.equal(booking.unit_price_snapshot, 1250);
+    assert.equal(booking.total_price, 2500);
+    assert.equal(booking.status, 'confirmed');
+    assert.equal(booking.booked_at, '2026-12-02T11:30:00.000Z');
+    assert.equal(booking.event.id, eventId);
+    assert.equal(booking.event.name, 'Booking Conference');
+    assert.equal(booking.event.venue, 'Convention Center');
+    assert.equal(booking.event.category, 'Technology');
+    assert.equal(booking.event.ticket_price, 1250);
+  });
+
+  test('returns multiple bookings newest first', async () => {
+    const firstEventId = insertEvent();
+    const secondEventId = insertEvent();
+    const thirdEventId = insertEvent();
+    const oldestBookingId = insertBooking({
+      eventId: firstEventId,
+      bookedAt: '2026-12-01T10:00:00.000Z',
+    });
+    const newestBookingId = insertBooking({
+      eventId: secondEventId,
+      bookedAt: '2026-12-03T10:00:00.000Z',
+    });
+    const middleBookingId = insertBooking({
+      eventId: thirdEventId,
+      bookedAt: '2026-12-02T10:00:00.000Z',
+    });
+
+    const response = await request(app)
+      .get('/api/bookings/me')
+      .set('Authorization', `Bearer ${customerToken}`);
+
+    assert.equal(response.status, 200);
+    assert.deepEqual(
+      response.body.bookings.map((booking) => booking.id),
+      [newestBookingId, middleBookingId, oldestBookingId]
+    );
+  });
+
+  test('includes both confirmed and cancelled bookings', async () => {
+    const confirmedEventId = insertEvent();
+    const cancelledEventId = insertEvent();
+    insertBooking({
+      eventId: confirmedEventId,
+      status: 'confirmed',
+      bookedAt: '2026-12-01T10:00:00.000Z',
+    });
+    insertBooking({
+      eventId: cancelledEventId,
+      status: 'cancelled',
+      bookedAt: '2026-12-02T10:00:00.000Z',
+    });
+
+    const response = await request(app)
+      .get('/api/bookings/me')
+      .set('Authorization', `Bearer ${customerToken}`);
+
+    assert.equal(response.status, 200);
+    assert.deepEqual(
+      response.body.bookings.map((booking) => booking.status).sort(),
+      ['cancelled', 'confirmed']
+    );
+  });
+
+  test('returns an empty array when the customer has no bookings', async () => {
+    const response = await request(app)
+      .get('/api/bookings/me')
+      .set('Authorization', `Bearer ${customerToken}`);
+
+    assert.equal(response.status, 200);
+    assert.deepEqual(response.body.bookings, []);
+  });
+
+  test('rejects an unauthenticated request', async () => {
+    const response = await request(app)
+      .get('/api/bookings/me');
+
+    assert.equal(response.status, 401);
+  });
+
+  test('rejects an administrator request', async () => {
+    const response = await request(app)
+      .get('/api/bookings/me')
+      .set('Authorization', `Bearer ${adminToken}`);
+
+    assert.equal(response.status, 403);
+  });
+
+  test('does not return another customer bookings', async () => {
+    const otherCustomer = db.prepare(`
+      INSERT INTO users (name, email, password_hash, role)
+      VALUES (?, ?, ?, ?)
+    `).run(
+      'Other Customer',
+      'other-booking-customer@example.com',
+      'test-password-hash',
+      'customer'
+    );
+    const eventId = insertEvent();
+    insertBooking({
+      userId: otherCustomer.lastInsertRowid,
+      eventId,
+    });
+
+    const response = await request(app)
+      .get('/api/bookings/me')
+      .set('Authorization', `Bearer ${customerToken}`);
+
+    assert.equal(response.status, 200);
+    assert.deepEqual(response.body.bookings, []);
+  });
+
+  test('retrieves booking history persisted in SQLite', async () => {
+    const eventId = insertEvent();
+    const bookingId = insertBooking({
+      eventId,
+      quantity: 3,
+      totalPrice: 150000,
+      bookedAt: '2026-12-04T10:00:00.000Z',
+    });
+
+    const savedBooking = db.prepare(
+      'SELECT id, user_id, event_id FROM bookings WHERE id = ?'
+    ).get(bookingId);
+    assert.deepEqual(savedBooking, {
+      id: bookingId,
+      user_id: customerId,
+      event_id: eventId,
+    });
+
+    const response = await request(app)
+      .get('/api/bookings/me')
+      .set('Authorization', `Bearer ${customerToken}`);
+
+    assert.equal(response.status, 200);
+    assert.equal(response.body.bookings[0].id, bookingId);
   });
 });
