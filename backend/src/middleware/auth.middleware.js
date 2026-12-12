@@ -35,7 +35,19 @@ export const authenticate = (req, res, next) => {
   }
 
   const user = db.prepare(`
-    SELECT id, name, email, role, created_at
+    SELECT
+      id,
+      name,
+      email,
+      role,
+      contact_number,
+      organisation_name,
+      organisation_description,
+      organisation_location,
+      organisation_website,
+      administrative_designation,
+      profile_image,
+      created_at
     FROM users
     WHERE id = ?
   `).get(payload.id);
@@ -45,6 +57,55 @@ export const authenticate = (req, res, next) => {
   }
 
   req.user = user;
+  return next();
+};
+
+export const optionallyAuthenticate = (req, res, next) => {
+  const authorization = req.get('Authorization');
+  const match = typeof authorization === 'string'
+    ? /^Bearer ([^\s]+)$/.exec(authorization)
+    : null;
+
+  if (!match) {
+    return next();
+  }
+
+  try {
+    const payload = verifyAuthToken(match[1]);
+    if (
+      typeof payload !== 'object' ||
+      payload === null ||
+      !Number.isSafeInteger(payload.id) ||
+      payload.id <= 0
+    ) {
+      return next();
+    }
+
+    const user = db.prepare(`
+      SELECT
+        id,
+        name,
+        email,
+        role,
+        contact_number,
+        organisation_name,
+        organisation_description,
+        organisation_location,
+        organisation_website,
+        administrative_designation,
+        profile_image,
+        created_at
+      FROM users
+      WHERE id = ?
+    `).get(payload.id);
+
+    if (user) {
+      req.user = user;
+    }
+  } catch {
+    // Public listings remain public when an optional token is invalid.
+  }
+
   return next();
 };
 
@@ -60,5 +121,57 @@ export const requireAdmin = (req, res, next) => {
     });
   }
 
+  return next();
+};
+
+export const requireCustomer = (req, res, next) => {
+  if (!req.user) {
+    return sendUnauthorized(res);
+  }
+  if (req.user.role !== 'customer') {
+    return res.status(403).json({
+      success: false,
+      message: 'Forbidden',
+    });
+  }
+  return next();
+};
+
+export const requireOrganiser = (req, res, next) => {
+  if (!req.user) {
+    return sendUnauthorized(res);
+  }
+  if (req.user.role !== 'organiser') {
+    return res.status(403).json({
+      success: false,
+      message: 'Forbidden',
+    });
+  }
+  return next();
+};
+
+export const requirePlatformAdmin = (req, res, next) => {
+  if (!req.user) {
+    return sendUnauthorized(res);
+  }
+  if (req.user.role !== 'platform_admin') {
+    return res.status(403).json({
+      success: false,
+      message: 'Forbidden',
+    });
+  }
+  return next();
+};
+
+export const requireEventManager = (req, res, next) => {
+  if (!req.user) {
+    return sendUnauthorized(res);
+  }
+  if (!['admin', 'platform_admin', 'organiser'].includes(req.user.role)) {
+    return res.status(403).json({
+      success: false,
+      message: 'Forbidden',
+    });
+  }
   return next();
 };

@@ -1,8 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {validateEventName} from '../../src/modules/events/event.validation.js';
-import {validateEventCode} from '../../src/modules/events/event.validation.js';
 import {
+    generateEventCode,
+    validateEventName,
+    validateEventCode,
     validateEventVenue,
     validateEventCategory,
     validateEventDateTime,
@@ -39,8 +40,75 @@ test('should reject lowercase event code', () => {
     assert.equal(validateEventCode('EVT-7k4m9q2pxa'), false);
 });
 
-test('should reject ambiguous characters', () => {
-    assert.equal(validateEventCode('EVT-7K4M9Q2PO'), false);
+test('should reject ambiguous characters (I, O, 0, 1) in a correctly sized code', () => {
+    // Every candidate has the correct prefix and a 10-character suffix, so the
+    // ONLY reason to reject it is the ambiguous character.
+    for (const ambiguous of ['I', 'O', '0', '1']) {
+        for (const position of [0, 4, 9]) {
+            const suffix = 'A2345'.repeat(2).split('');
+            suffix[position] = ambiguous;
+            const code = `EVT-${suffix.join('')}`;
+            assert.equal(code.length, 14);
+            assert.equal(
+                validateEventCode(code),
+                false,
+                `${code} should be rejected`
+            );
+        }
+    }
+});
+
+test('should accept every character of the allowed alphabet', () => {
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    for (const character of alphabet) {
+        assert.equal(validateEventCode(`EVT-${character.repeat(10)}`), true);
+    }
+});
+
+const EVENT_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+test('generateEventCode creates codes with the exact EVT prefix and length', () => {
+    for (let i = 0; i < 200; i += 1) {
+        const code = generateEventCode();
+        assert.equal(typeof code, 'string');
+        assert.equal(code.length, 14);
+        assert.equal(code.startsWith('EVT-'), true);
+        assert.equal(validateEventCode(code), true);
+    }
+});
+
+test('generateEventCode only uses the allowed alphabet and never ambiguous characters', () => {
+    for (let i = 0; i < 500; i += 1) {
+        const suffix = generateEventCode().slice(4);
+        for (const character of suffix) {
+            assert.equal(
+                EVENT_CODE_ALPHABET.includes(character),
+                true,
+                `unexpected character ${character}`
+            );
+            assert.equal('IO01'.includes(character), false);
+        }
+    }
+});
+
+test('generateEventCode creates unique codes', () => {
+    const generated = new Set();
+    for (let i = 0; i < 2000; i += 1) {
+        generated.add(generateEventCode());
+    }
+    assert.equal(generated.size, 2000);
+});
+
+test('generateEventCode does not rely on Math.random', () => {
+    const originalRandom = Math.random;
+    Math.random = () => {
+        throw new Error('Math.random must not be used for event codes');
+    };
+    try {
+        assert.equal(validateEventCode(generateEventCode()), true);
+    } finally {
+        Math.random = originalRandom;
+    }
 });
 
 //Event Venue Validation

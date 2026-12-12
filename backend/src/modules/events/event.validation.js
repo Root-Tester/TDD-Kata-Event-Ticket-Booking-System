@@ -1,3 +1,19 @@
+import { randomInt } from 'node:crypto';
+
+const EVENT_CODE_PREFIX = 'EVT-';
+const EVENT_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const EVENT_CODE_SUFFIX_LENGTH = 10;
+
+export function generateEventCode() {
+    let suffix = '';
+
+    for (let i = 0; i < EVENT_CODE_SUFFIX_LENGTH; i += 1) {
+        suffix += EVENT_CODE_ALPHABET[randomInt(EVENT_CODE_ALPHABET.length)];
+    }
+
+    return `${EVENT_CODE_PREFIX}${suffix}`;
+}
+
 export function validateEventName(name) {
     return typeof name === 'string' && name.trim().length > 0;
 }
@@ -82,11 +98,11 @@ export function validateEventDateTime(dateTime) {
 }
 
 export function validateTicketPrice(price) {
-    return Number.isInteger(price) && price >= 0;
+    return Number.isSafeInteger(price) && price >= 0;
 }
 
 export function validateAvailableSeats(seats) {
-    return Number.isInteger(seats) && seats > 0;
+    return Number.isSafeInteger(seats) && seats > 0;
 }
 
 export function validateBookingQuantity(quantity) {

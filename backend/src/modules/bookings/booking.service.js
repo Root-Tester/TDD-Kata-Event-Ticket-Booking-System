@@ -137,7 +137,8 @@ export const cancelBooking = (bookingId, userId) => {
         b.event_id,
         b.quantity,
         b.status,
-        e.date_time
+        e.date_time,
+        e.available_seats
       FROM bookings AS b
       JOIN events AS e ON e.id = b.event_id
       WHERE b.id = ?
@@ -175,6 +176,13 @@ export const cancelBooking = (bookingId, userId) => {
       throw createBookingError(
         'BOOKING_NOT_CANCELLABLE',
         'Booking cannot be cancelled'
+      );
+    }
+
+    if (booking.quantity > Number.MAX_SAFE_INTEGER - booking.available_seats) {
+      throw createBookingError(
+        'CANCELLATION_INVENTORY_OVERFLOW',
+        'Booking cancellation would exceed the supported inventory range'
       );
     }
 

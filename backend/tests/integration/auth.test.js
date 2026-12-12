@@ -15,6 +15,9 @@ const validUser = {
   name: 'Tushar Kumar',
   email: 'tushar@example.com',
   password: 'Password123',
+  confirmPassword: 'Password123',
+  contactNumber: '9876543210',
+  termsAccepted: true,
 };
 
 test('should register a user successfully', async () => {

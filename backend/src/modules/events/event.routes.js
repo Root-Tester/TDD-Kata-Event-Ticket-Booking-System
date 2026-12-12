@@ -1,5 +1,11 @@
 import { Router } from 'express';
-import { authenticate, requireAdmin } from '../../middleware/auth.middleware.js';
+import {
+  authenticate,
+  optionallyAuthenticate,
+  requireAdmin,
+  requireOrganiser,
+  requireEventManager,
+} from '../../middleware/auth.middleware.js';
 import {
   validateEventVenue,
   validateEventCategory,
@@ -7,13 +13,12 @@ import {
   validateTicketPrice,
   validateAvailableSeats,
   validateEventName,
-  validateEventCode,
   validateBookingQuantity,
 } from './event.validation.js';
 import { createBooking } from '../bookings/booking.service.js';
+import db from '../../database/init.js';
 import {
   createEvent,
-  DuplicateEventCodeError,
   getUpcomingEvents,
   getEventById,
   searchEvents,
@@ -21,12 +26,14 @@ import {
   deleteEvent,
   addSeatsToEvent,
   EventHasBookingsError,
+  getAllEvents,
+  getOrganiserEvents,
+  EventOwnershipError,
 } from './event.service.js';
 
 const router = Router();
 
 const eventFields = [
-  'event_code',
   'name',
   'venue',
   'category',
@@ -169,9 +176,11 @@ router.get('/search', (req, res) => {
   }
 });
 
-router.get('/', (req, res) => {
+router.get('/', optionallyAuthenticate, (req, res) => {
   try {
-    const events = getUpcomingEvents();
+    const events = ['admin', 'platform_admin'].includes(req.user?.role)
+      ? getAllEvents()
+      : getUpcomingEvents();
 
     return res.status(200).json({
       success: true,
@@ -179,6 +188,130 @@ router.get('/', (req, res) => {
     });
   } catch (error) {
     console.error('Event listing failed:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Internal server error',
+    });
+  }
+});
+
+router.get(
+  '/organiser/me',
+  authenticate,
+  requireOrganiser,
+  (req, res) => {
+    try {
+      return res.status(200).json({
+        success: true,
+        events: getOrganiserEvents(req.user.id),
+      });
+    } catch (error) {
+      console.error('Organiser event listing failed:', error);
+      return res.status(500).json({
+        success: false,
+        message: 'Internal server error',
+      });
+    }
+  }
+);
+
+router.get('/:id/bookings', authenticate, requireEventManager, (req, res) => {
+  if (!/^\d+$/.test(req.params.id)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid event ID',
+    });
+  }
+
+  const eventId = Number(req.params.id);
+  if (!Number.isSafeInteger(eventId) || eventId <= 0) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid event ID',
+    });
+  }
+
+  try {
+    const event = getEventById(eventId);
+    if (!event) {
+      return res.status(404).json({
+        success: false,
+        message: 'Event not found',
+      });
+    }
+
+    if (
+      req.user.role === 'organiser' &&
+      event.organiser_id !== req.user.id
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden',
+      });
+    }
+
+    const bookings = db.prepare(`
+      SELECT
+        b.id,
+        b.user_id,
+        b.event_id,
+        b.quantity,
+        b.unit_price_snapshot,
+        b.total_price,
+        b.booked_at,
+        b.status,
+        u.name AS customer_name,
+        u.email AS customer_email
+      FROM bookings AS b
+      JOIN users AS u ON u.id = b.user_id
+      WHERE b.event_id = ?
+      ORDER BY b.booked_at DESC, b.id DESC
+    `).all(eventId);
+
+    return res.status(200).json({
+      success: true,
+      bookings,
+    });
+  } catch (error) {
+    console.error('Event booking listing failed:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Internal server error',
+    });
+  }
+});
+
+router.get('/:id', (req, res) => {
+  if (!/^\d+$/.test(req.params.id)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid event ID',
+    });
+  }
+
+  const eventId = Number(req.params.id);
+  if (!Number.isSafeInteger(eventId) || eventId <= 0) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid event ID',
+    });
+  }
+
+  try {
+    const event = getEventById(eventId);
+    if (!event) {
+      return res.status(404).json({
+        success: false,
+        message: 'Event not found',
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      event,
+    });
+  } catch (error) {
+    console.error('Event retrieval failed:', error);
     return res.status(500).json({
       success: false,
       message: 'Internal server error',
@@ -261,7 +394,7 @@ router.post('/:id/book', authenticate, async (req, res) => {
   }
 });
 
-router.post('/:id/add-seats', authenticate, requireAdmin, (req, res) => {
+router.post('/:id/add-seats', authenticate, requireEventManager, (req, res) => {
   if (!/^\d+$/.test(req.params.id)) {
     return res.status(400).json({
       success: false,
@@ -302,7 +435,14 @@ router.post('/:id/add-seats', authenticate, requireAdmin, (req, res) => {
   }
 
   try {
-    const result = addSeatsToEvent(eventId, seatsToAdd);
+    const result = addSeatsToEvent(
+      eventId,
+      seatsToAdd,
+      {
+        organiserId: req.user.role === 'organiser' ? req.user.id : null,
+        restrictToOwner: req.user.role === 'organiser',
+      }
+    );
 
     if (result.status === 'not_found') {
       return res.status(404).json({
@@ -315,6 +455,20 @@ router.post('/:id/add-seats', authenticate, requireAdmin, (req, res) => {
       return res.status(400).json({
         success: false,
         message: 'Invalid input',
+      });
+    }
+
+    if (result.status === 'started') {
+      return res.status(409).json({
+        success: false,
+        message: 'Event has already started',
+      });
+    }
+
+    if (result.status === 'forbidden') {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden',
       });
     }
 
@@ -331,7 +485,7 @@ router.post('/:id/add-seats', authenticate, requireAdmin, (req, res) => {
   }
 });
 
-router.delete('/:id', authenticate, requireAdmin, (req, res) => {
+router.delete('/:id', authenticate, requireEventManager, (req, res) => {
   if (!/^\d+$/.test(req.params.id)) {
     return res.status(400).json({
       success: false,
@@ -348,7 +502,13 @@ router.delete('/:id', authenticate, requireAdmin, (req, res) => {
   }
 
   try {
-    const deleted = deleteEvent(eventId);
+    const deleted = deleteEvent(
+      eventId,
+      {
+        organiserId: req.user.role === 'organiser' ? req.user.id : null,
+        restrictToOwner: req.user.role === 'organiser',
+      }
+    );
 
     if (!deleted) {
       return res.status(404).json({
@@ -359,6 +519,12 @@ router.delete('/:id', authenticate, requireAdmin, (req, res) => {
 
     return res.status(204).send();
   } catch (error) {
+    if (error instanceof EventOwnershipError) {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden',
+      });
+    }
     if (error instanceof EventHasBookingsError) {
       return res.status(409).json({
         success: false,
@@ -374,7 +540,7 @@ router.delete('/:id', authenticate, requireAdmin, (req, res) => {
   }
 });
 
-router.put('/:id', authenticate, requireAdmin, (req, res) => {
+router.put('/:id', authenticate, requireEventManager, (req, res) => {
   if (!/^\d+$/.test(req.params.id)) {
     return res.status(400).json({
       success: false,
@@ -390,82 +556,6 @@ router.put('/:id', authenticate, requireAdmin, (req, res) => {
     });
   }
 
-  if (
-    typeof req.body !== 'object' ||
-    req.body === null ||
-    Array.isArray(req.body)
-  ) {
-    return res.status(400).json({
-      success: false,
-      message: 'Invalid input',
-    });
-  }
-
-  const keys = Object.keys(req.body);
-  if (
-    keys.length !== eventFields.length ||
-    eventFields.some((field) => !Object.prototype.hasOwnProperty.call(req.body, field)) ||
-    keys.some((field) => !eventFields.includes(field))
-  ) {
-    return res.status(400).json({
-      success: false,
-      message: 'Invalid input',
-    });
-  }
-
-  const event = {
-    ...req.body,
-    event_code: typeof req.body.event_code === 'string'
-      ? req.body.event_code.trim()
-      : req.body.event_code,
-  };
-  const valid =
-    validateEventCode(event.event_code) &&
-    validateEventName(event.name) &&
-    validateEventVenue(event.venue) &&
-    validateEventCategory(event.category) &&
-    validateEventDateTime(event.date_time) &&
-    validateTicketPrice(event.ticket_price) &&
-    validateAvailableSeats(event.available_seats);
-
-  if (!valid) {
-    return res.status(400).json({
-      success: false,
-      message: 'Invalid input',
-    });
-  }
-
-  if (!getEventById(eventId)) {
-    return res.status(404).json({
-      success: false,
-      message: 'Event not found',
-    });
-  }
-
-  try {
-    const updatedEvent = updateEvent(eventId, event);
-
-    return res.status(200).json({
-      success: true,
-      event: updatedEvent,
-    });
-  } catch (error) {
-    if (error instanceof DuplicateEventCodeError) {
-      return res.status(409).json({
-        success: false,
-        message: 'Event code is already registered',
-      });
-    }
-
-    console.error('Event update failed:', error);
-    return res.status(500).json({
-      success: false,
-      message: 'Internal server error',
-    });
-  }
-});
-
-router.post('/', authenticate, requireAdmin, (req, res) => {
   if (
     typeof req.body !== 'object' ||
     req.body === null ||
@@ -491,7 +581,6 @@ router.post('/', authenticate, requireAdmin, (req, res) => {
 
   const event = req.body;
   const valid =
-    validateEventCode(event.event_code) &&
     validateEventName(event.name) &&
     validateEventVenue(event.venue) &&
     validateEventCategory(event.category) &&
@@ -507,20 +596,99 @@ router.post('/', authenticate, requireAdmin, (req, res) => {
   }
 
   try {
-    const createdEvent = createEvent(event);
+    const result = updateEvent(
+      eventId,
+      event,
+      {
+        organiserId: req.user.role === 'organiser' ? req.user.id : null,
+        restrictToOwner: req.user.role === 'organiser',
+      }
+    );
+
+    if (result.status === 'not_found') {
+      return res.status(404).json({
+        success: false,
+        message: 'Event not found',
+      });
+    }
+
+    if (result.status === 'started') {
+      return res.status(409).json({
+        success: false,
+        message: 'Event has already started',
+      });
+    }
+
+    if (result.status === 'forbidden') {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden',
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      event: result.event,
+    });
+  } catch (error) {
+    console.error('Event update failed:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Internal server error',
+    });
+  }
+});
+
+router.post('/', authenticate, requireEventManager, (req, res) => {
+  if (
+    typeof req.body !== 'object' ||
+    req.body === null ||
+    Array.isArray(req.body)
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid input',
+    });
+  }
+
+  const keys = Object.keys(req.body);
+  if (
+    keys.length !== eventFields.length ||
+    eventFields.some((field) => !Object.prototype.hasOwnProperty.call(req.body, field)) ||
+    keys.some((field) => !eventFields.includes(field))
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid input',
+    });
+  }
+
+  const event = req.body;
+  const valid =
+    validateEventName(event.name) &&
+    validateEventVenue(event.venue) &&
+    validateEventCategory(event.category) &&
+    validateEventDateTime(event.date_time) &&
+    validateTicketPrice(event.ticket_price) &&
+    validateAvailableSeats(event.available_seats);
+
+  if (!valid) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid input',
+    });
+  }
+
+  try {
+    const createdEvent = createEvent(event, {
+      organiserId: req.user.role === 'organiser' ? req.user.id : null,
+    });
 
     return res.status(201).json({
       success: true,
       event: createdEvent,
     });
   } catch (error) {
-    if (error instanceof DuplicateEventCodeError) {
-      return res.status(409).json({
-        success: false,
-        message: 'Event code is already registered',
-      });
-    }
-
     console.error('Event creation failed:', error);
     return res.status(500).json({
       success: false,

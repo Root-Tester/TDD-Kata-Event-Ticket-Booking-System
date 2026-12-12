@@ -12,6 +12,7 @@ import App from './App.jsx';
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  window.history.pushState({}, '', '/');
 });
 
 describe('App', () => {
@@ -317,6 +318,36 @@ const createLoginSuccessResponse = () => ({
   }),
 });
 
+const createRouteAwareLoginFetchMock = (loginResponseFactory = createLoginSuccessResponse) => {
+  return vi.fn(async (url) => {
+    if (url === '/api/auth/refresh') {
+      return {
+        ok: false,
+        status: 401,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: vi.fn().mockResolvedValue({
+          success: false,
+          message: 'Refresh token is required',
+        }),
+      };
+    }
+
+    if (url === '/api/bookings/me') {
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: vi.fn().mockResolvedValue({
+          success: true,
+          bookings: [],
+        }),
+      };
+    }
+
+    return loginResponseFactory();
+  });
+};
+
 describe('Customer login', () => {
   it('provides a Login action from the landing and registration experience', () => {
     render(<App />);
@@ -344,7 +375,7 @@ describe('Customer login', () => {
   });
 
   it('submits valid credentials with POST to /api/auth/login', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(createLoginSuccessResponse());
+    const fetchMock = createRouteAwareLoginFetchMock();
     vi.stubGlobal('fetch', fetchMock);
     render(<App />);
 
@@ -366,7 +397,7 @@ describe('Customer login', () => {
   });
 
   it('sends a login request body containing exactly email and password', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(createLoginSuccessResponse());
+    const fetchMock = createRouteAwareLoginFetchMock();
     vi.stubGlobal('fetch', fetchMock);
     render(<App />);
 
@@ -377,10 +408,14 @@ describe('Customer login', () => {
     });
 
     await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(
+        fetchMock.mock.calls.some(([url]) => url === '/api/auth/login')
+      ).toBe(true);
     });
 
-    const [, requestOptions] = fetchMock.mock.calls[0];
+    const [, requestOptions] = fetchMock.mock.calls.find(
+      ([url]) => url === '/api/auth/login'
+    );
     const parsedBody = JSON.parse(requestOptions.body);
 
     expect(Object.keys(parsedBody).sort()).toEqual(['email', 'password']);
@@ -390,20 +425,18 @@ describe('Customer login', () => {
     });
   });
 
-  it('displays an accurate credentials-verified message on HTTP 200', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue(createLoginSuccessResponse())
-    );
+  it('activates the authenticated customer session on HTTP 200', async () => {
+    vi.stubGlobal('fetch', createRouteAwareLoginFetchMock());
     render(<App />);
 
     const loginForm = openLoginForm();
     submitLoginForm(loginForm);
 
     expect(
-      await screen.findByText(
-        'Credentials verified for Example Customer, but frontend session handling is not yet implemented.'
-      )
+      await screen.findByRole('heading', { name: 'My Dashboard' })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Logout' })
     ).toBeInTheDocument();
   });
 

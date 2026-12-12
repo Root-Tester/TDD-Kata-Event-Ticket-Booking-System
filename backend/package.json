@@ -6,6 +6,7 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
+    "seed:demo": "node src/database/seed-demo.js",
     "test": "cross-env NODE_ENV=test JWT_SECRET=test-only-secret node --test --test-concurrency=1"
   },
   "keywords": [],

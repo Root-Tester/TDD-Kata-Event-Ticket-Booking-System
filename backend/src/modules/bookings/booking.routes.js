@@ -69,7 +69,8 @@ router.post('/:id/cancel', authenticate, (req, res) => {
 
     if (
       error.code === 'BOOKING_NOT_CANCELLABLE' ||
-      error.code === 'EVENT_ALREADY_STARTED'
+      error.code === 'EVENT_ALREADY_STARTED' ||
+      error.code === 'CANCELLATION_INVENTORY_OVERFLOW'
     ) {
       return res.status(409).json({
         success: false,

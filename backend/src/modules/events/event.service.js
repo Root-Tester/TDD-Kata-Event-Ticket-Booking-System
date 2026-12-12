@@ -1,9 +1,12 @@
 import db from '../../database/init.js';
+import { generateEventCode } from './event.validation.js';
 
-export class DuplicateEventCodeError extends Error {
+const DEFAULT_MAX_EVENT_CODE_ATTEMPTS = 5;
+
+export class EventCodeGenerationError extends Error {
   constructor() {
-    super('Event code is already registered');
-    this.name = 'DuplicateEventCodeError';
+    super('Unable to generate a unique event code');
+    this.name = 'EventCodeGenerationError';
   }
 }
 
@@ -14,28 +17,66 @@ export class EventHasBookingsError extends Error {
   }
 }
 
-export const createEvent = (event) => {
-  try {
-    const result = db.prepare(`
-      INSERT INTO events (
-        event_code,
-        name,
-        venue,
-        category,
-        date_time,
-        ticket_price,
-        available_seats
-      )
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run(
-      event.event_code,
-      event.name.trim(),
-      event.venue.trim(),
-      event.category.trim(),
-      event.date_time,
-      event.ticket_price,
-      event.available_seats
-    );
+export class EventOwnershipError extends Error {
+  constructor() {
+    super('Event is not owned by this organiser');
+    this.name = 'EventOwnershipError';
+  }
+}
+
+export const isEventCodeUniqueViolation = (error) =>
+  Boolean(error) &&
+  error.code === 'SQLITE_CONSTRAINT_UNIQUE' &&
+  typeof error.message === 'string' &&
+  error.message.includes('events.event_code');
+
+export const createEvent = (
+  event,
+  {
+    generateCode = generateEventCode,
+    maxAttempts = DEFAULT_MAX_EVENT_CODE_ATTEMPTS,
+    organiserId = null,
+  } = {}
+) => {
+  if (!Number.isInteger(maxAttempts) || maxAttempts < 1) {
+    throw new RangeError('maxAttempts must be a positive integer');
+  }
+
+  const insertEvent = db.prepare(`
+    INSERT INTO events (
+      event_code,
+      name,
+      venue,
+      category,
+      date_time,
+      organiser_id,
+      ticket_price,
+      available_seats
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    let result;
+
+    try {
+      result = insertEvent.run(
+        generateCode(),
+        event.name.trim(),
+        event.venue.trim(),
+        event.category.trim(),
+        event.date_time,
+        organiserId,
+        event.ticket_price,
+        event.available_seats
+      );
+    } catch (error) {
+      if (isEventCodeUniqueViolation(error)) {
+        continue;
+      }
+
+      throw error;
+    }
 
     return db.prepare(`
       SELECT
@@ -45,6 +86,7 @@ export const createEvent = (event) => {
         venue,
         category,
         date_time,
+        organiser_id,
         ticket_price,
         available_seats,
         created_at,
@@ -52,13 +94,9 @@ export const createEvent = (event) => {
       FROM events
       WHERE id = ?
     `).get(result.lastInsertRowid);
-  } catch (error) {
-    if (error.code === 'SQLITE_CONSTRAINT_UNIQUE') {
-      throw new DuplicateEventCodeError();
-    }
-
-    throw error;
   }
+
+  throw new EventCodeGenerationError();
 };
 
 export const getUpcomingEvents = () => {
@@ -76,6 +114,41 @@ export const getUpcomingEvents = () => {
     WHERE julianday(date_time) > julianday(?)
     ORDER BY julianday(date_time) ASC
   `).all(new Date().toISOString());
+};
+
+export const getAllEvents = () => {
+  return db.prepare(`
+    SELECT
+      id,
+      event_code,
+      name,
+      venue,
+      category,
+      date_time,
+      organiser_id,
+      ticket_price,
+      available_seats
+    FROM events
+    ORDER BY julianday(date_time) ASC
+  `).all();
+};
+
+export const getOrganiserEvents = (organiserId) => {
+  return db.prepare(`
+    SELECT
+      id,
+      event_code,
+      name,
+      venue,
+      category,
+      date_time,
+      ticket_price,
+      available_seats,
+      organiser_id
+    FROM events
+    WHERE organiser_id = ?
+    ORDER BY julianday(date_time) ASC
+  `).all(organiserId);
 };
 
 export const searchEvents = (filters) => {
@@ -144,6 +217,7 @@ export const getEventById = (id) => {
       venue,
       category,
       date_time,
+      organiser_id,
       ticket_price,
       available_seats
     FROM events
@@ -151,12 +225,36 @@ export const getEventById = (id) => {
   `).get(id);
 };
 
-export const updateEvent = (id, event) => {
-  try {
-    const result = db.prepare(`
+export const updateEvent = (
+  id,
+  event,
+  { organiserId = null, restrictToOwner = false } = {}
+) => {
+  const update = db.transaction(() => {
+    const existing = db.prepare(`
+      SELECT date_time, organiser_id
+      FROM events
+      WHERE id = ?
+    `).get(id);
+
+    if (!existing) {
+      return { status: 'not_found' };
+    }
+
+    if (
+      restrictToOwner &&
+      existing.organiser_id !== organiserId
+    ) {
+      return { status: 'forbidden' };
+    }
+
+    if (Date.parse(existing.date_time) <= Date.now()) {
+      return { status: 'started' };
+    }
+
+    db.prepare(`
       UPDATE events
       SET
-        event_code = ?,
         name = ?,
         venue = ?,
         category = ?,
@@ -166,7 +264,6 @@ export const updateEvent = (id, event) => {
         updated_at = CURRENT_TIMESTAMP
       WHERE id = ?
     `).run(
-      event.event_code.trim(),
       event.name.trim(),
       event.venue.trim(),
       event.category.trim(),
@@ -176,22 +273,29 @@ export const updateEvent = (id, event) => {
       id
     );
 
-    if (result.changes === 0) {
-      return null;
-    }
+    return { status: 'updated', event: getEventById(id) };
+  });
 
-    return getEventById(id);
-  } catch (error) {
-    if (error.code === 'SQLITE_CONSTRAINT_UNIQUE') {
-      throw new DuplicateEventCodeError();
-    }
-
-    throw error;
-  }
+  return update();
 };
 
-export const deleteEvent = (id) => {
+export const deleteEvent = (
+  id,
+  { organiserId = null, restrictToOwner = false } = {}
+) => {
   try {
+    if (restrictToOwner) {
+      const existing = db.prepare(`
+        SELECT organiser_id
+        FROM events
+        WHERE id = ?
+      `).get(id);
+      if (!existing) return false;
+      if (existing.organiser_id !== organiserId) {
+        throw new EventOwnershipError();
+      }
+    }
+
     const result = db.prepare(`
       DELETE FROM events
       WHERE id = ?
@@ -214,16 +318,31 @@ export const deleteEvent = (id) => {
   }
 };
 
-export const addSeatsToEvent = (id, seatsToAdd) => {
+export const addSeatsToEvent = (
+  id,
+  seatsToAdd,
+  { organiserId = null, restrictToOwner = false } = {}
+) => {
   const addSeats = db.transaction(() => {
     const event = db.prepare(`
-      SELECT available_seats
+      SELECT available_seats, date_time, organiser_id
       FROM events
       WHERE id = ?
     `).get(id);
 
     if (!event) {
       return { status: 'not_found' };
+    }
+
+    if (
+      restrictToOwner &&
+      event.organiser_id !== organiserId
+    ) {
+      return { status: 'forbidden' };
+    }
+
+    if (Date.parse(event.date_time) <= Date.now()) {
+      return { status: 'started' };
     }
 
     if (

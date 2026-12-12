@@ -7,6 +7,9 @@ const validUser = {
   name: 'Tushar Kumar',
   email: 'tushar@example.com',
   password: 'Password123',
+  confirmPassword: 'Password123',
+  contactNumber: '9876543210',
+  termsAccepted: true,
 };
 
 test('should accept valid registration data', () => {
@@ -45,6 +48,7 @@ test('should accept a password of exactly 8 characters', () => {
   const result = registrationSchema.safeParse({
     ...validUser,
     password: 'Pass1234',
+    confirmPassword: 'Pass1234',
   });
 
   assert.equal(result.success, true);

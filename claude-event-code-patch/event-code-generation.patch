@@ -1,0 +1,839 @@
+--- a/backend/src/modules/events/event.validation.js
++++ b/backend/src/modules/events/event.validation.js
+@@ -1,3 +1,19 @@
++import { randomInt } from 'node:crypto';
++
++const EVENT_CODE_PREFIX = 'EVT-';
++const EVENT_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
++const EVENT_CODE_SUFFIX_LENGTH = 10;
++
++export function generateEventCode() {
++    let suffix = '';
++
++    for (let i = 0; i < EVENT_CODE_SUFFIX_LENGTH; i += 1) {
++        suffix += EVENT_CODE_ALPHABET[randomInt(EVENT_CODE_ALPHABET.length)];
++    }
++
++    return `${EVENT_CODE_PREFIX}${suffix}`;
++}
++
+ export function validateEventName(name) {
+     return typeof name === 'string' && name.trim().length > 0;
+ }
+--- a/backend/src/modules/events/event.service.js
++++ b/backend/src/modules/events/event.service.js
+@@ -1,9 +1,12 @@
+ import db from '../../database/init.js';
++import { generateEventCode } from './event.validation.js';
+ 
+-export class DuplicateEventCodeError extends Error {
++const DEFAULT_MAX_EVENT_CODE_ATTEMPTS = 5;
++
++export class EventCodeGenerationError extends Error {
+   constructor() {
+-    super('Event code is already registered');
+-    this.name = 'DuplicateEventCodeError';
++    super('Unable to generate a unique event code');
++    this.name = 'EventCodeGenerationError';
+   }
+ }
+ 
+@@ -14,28 +17,56 @@
+   }
+ }
+ 
+-export const createEvent = (event) => {
+-  try {
+-    const result = db.prepare(`
+-      INSERT INTO events (
+-        event_code,
+-        name,
+-        venue,
+-        category,
+-        date_time,
+-        ticket_price,
+-        available_seats
+-      )
+-      VALUES (?, ?, ?, ?, ?, ?, ?)
+-    `).run(
+-      event.event_code,
+-      event.name.trim(),
+-      event.venue.trim(),
+-      event.category.trim(),
+-      event.date_time,
+-      event.ticket_price,
+-      event.available_seats
+-    );
++export const isEventCodeUniqueViolation = (error) =>
++  Boolean(error) &&
++  error.code === 'SQLITE_CONSTRAINT_UNIQUE' &&
++  typeof error.message === 'string' &&
++  error.message.includes('events.event_code');
++
++export const createEvent = (
++  event,
++  {
++    generateCode = generateEventCode,
++    maxAttempts = DEFAULT_MAX_EVENT_CODE_ATTEMPTS,
++  } = {}
++) => {
++  if (!Number.isInteger(maxAttempts) || maxAttempts < 1) {
++    throw new RangeError('maxAttempts must be a positive integer');
++  }
++
++  const insertEvent = db.prepare(`
++    INSERT INTO events (
++      event_code,
++      name,
++      venue,
++      category,
++      date_time,
++      ticket_price,
++      available_seats
++    )
++    VALUES (?, ?, ?, ?, ?, ?, ?)
++  `);
++
++  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
++    let result;
++
++    try {
++      result = insertEvent.run(
++        generateCode(),
++        event.name.trim(),
++        event.venue.trim(),
++        event.category.trim(),
++        event.date_time,
++        event.ticket_price,
++        event.available_seats
++      );
++    } catch (error) {
++      if (isEventCodeUniqueViolation(error)) {
++        continue;
++      }
++
++      throw error;
++    }
+ 
+     return db.prepare(`
+       SELECT
+@@ -52,13 +83,9 @@
+       FROM events
+       WHERE id = ?
+     `).get(result.lastInsertRowid);
+-  } catch (error) {
+-    if (error.code === 'SQLITE_CONSTRAINT_UNIQUE') {
+-      throw new DuplicateEventCodeError();
+-    }
+-
+-    throw error;
+   }
++
++  throw new EventCodeGenerationError();
+ };
+ 
+ export const getUpcomingEvents = () => {
+@@ -152,11 +179,24 @@
+ };
+ 
+ export const updateEvent = (id, event) => {
+-  try {
+-    const result = db.prepare(`
++  const update = db.transaction(() => {
++    const existing = db.prepare(`
++      SELECT date_time
++      FROM events
++      WHERE id = ?
++    `).get(id);
++
++    if (!existing) {
++      return { status: 'not_found' };
++    }
++
++    if (Date.parse(existing.date_time) <= Date.now()) {
++      return { status: 'started' };
++    }
++
++    db.prepare(`
+       UPDATE events
+       SET
+-        event_code = ?,
+         name = ?,
+         venue = ?,
+         category = ?,
+@@ -166,7 +206,6 @@
+         updated_at = CURRENT_TIMESTAMP
+       WHERE id = ?
+     `).run(
+-      event.event_code.trim(),
+       event.name.trim(),
+       event.venue.trim(),
+       event.category.trim(),
+@@ -176,18 +215,10 @@
+       id
+     );
+ 
+-    if (result.changes === 0) {
+-      return null;
+-    }
+-
+-    return getEventById(id);
+-  } catch (error) {
+-    if (error.code === 'SQLITE_CONSTRAINT_UNIQUE') {
+-      throw new DuplicateEventCodeError();
+-    }
++    return { status: 'updated', event: getEventById(id) };
++  });
+ 
+-    throw error;
+-  }
++  return update();
+ };
+ 
+ export const deleteEvent = (id) => {
+--- a/backend/src/modules/events/event.routes.js
++++ b/backend/src/modules/events/event.routes.js
+@@ -7,15 +7,12 @@
+   validateTicketPrice,
+   validateAvailableSeats,
+   validateEventName,
+-  validateEventCode,
+   validateBookingQuantity,
+ } from './event.validation.js';
+ import { createBooking } from '../bookings/booking.service.js';
+ import {
+   createEvent,
+-  DuplicateEventCodeError,
+   getUpcomingEvents,
+-  getEventById,
+   searchEvents,
+   updateEvent,
+   deleteEvent,
+@@ -26,7 +23,6 @@
+ const router = Router();
+ 
+ const eventFields = [
+-  'event_code',
+   'name',
+   'venue',
+   'category',
+@@ -413,14 +409,8 @@
+     });
+   }
+ 
+-  const event = {
+-    ...req.body,
+-    event_code: typeof req.body.event_code === 'string'
+-      ? req.body.event_code.trim()
+-      : req.body.event_code,
+-  };
++  const event = req.body;
+   const valid =
+-    validateEventCode(event.event_code) &&
+     validateEventName(event.name) &&
+     validateEventVenue(event.venue) &&
+     validateEventCategory(event.category) &&
+@@ -435,28 +425,28 @@
+     });
+   }
+ 
+-  if (!getEventById(eventId)) {
+-    return res.status(404).json({
+-      success: false,
+-      message: 'Event not found',
+-    });
+-  }
+-
+   try {
+-    const updatedEvent = updateEvent(eventId, event);
++    const result = updateEvent(eventId, event);
+ 
+-    return res.status(200).json({
+-      success: true,
+-      event: updatedEvent,
+-    });
+-  } catch (error) {
+-    if (error instanceof DuplicateEventCodeError) {
++    if (result.status === 'not_found') {
++      return res.status(404).json({
++        success: false,
++        message: 'Event not found',
++      });
++    }
++
++    if (result.status === 'started') {
+       return res.status(409).json({
+         success: false,
+-        message: 'Event code is already registered',
++        message: 'Event has already started',
+       });
+     }
+ 
++    return res.status(200).json({
++      success: true,
++      event: result.event,
++    });
++  } catch (error) {
+     console.error('Event update failed:', error);
+     return res.status(500).json({
+       success: false,
+@@ -491,7 +481,6 @@
+ 
+   const event = req.body;
+   const valid =
+-    validateEventCode(event.event_code) &&
+     validateEventName(event.name) &&
+     validateEventVenue(event.venue) &&
+     validateEventCategory(event.category) &&
+@@ -514,13 +503,6 @@
+       event: createdEvent,
+     });
+   } catch (error) {
+-    if (error instanceof DuplicateEventCodeError) {
+-      return res.status(409).json({
+-        success: false,
+-        message: 'Event code is already registered',
+-      });
+-    }
+-
+     console.error('Event creation failed:', error);
+     return res.status(500).json({
+       success: false,
+--- a/backend/tests/unit/event.validation.test.js
++++ b/backend/tests/unit/event.validation.test.js
+@@ -40,18 +40,75 @@
+     assert.equal(validateEventCode('EVT-7k4m9q2pxa'), false);
+ });
+ 
+-test('should reject ambiguous characters', () => {
+-    assert.equal(validateEventCode('EVT-7K4M9Q2PO'), false);
++test('should reject ambiguous characters (I, O, 0, 1) in a correctly sized code', () => {
++    // Every candidate has the correct prefix and a 10-character suffix, so the
++    // ONLY reason to reject it is the ambiguous character.
++    for (const ambiguous of ['I', 'O', '0', '1']) {
++        for (const position of [0, 4, 9]) {
++            const suffix = 'A2345'.repeat(2).split('');
++            suffix[position] = ambiguous;
++            const code = `EVT-${suffix.join('')}`;
++            assert.equal(code.length, 14);
++            assert.equal(
++                validateEventCode(code),
++                false,
++                `${code} should be rejected`
++            );
++        }
++    }
+ });
+ 
+-test('generateEventCode creates unique codes matching the exact EVT format', () => {
+-    const generated = new Set();
+-    for (let i = 0; i < 20; i += 1) {
++test('should accept every character of the allowed alphabet', () => {
++    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
++    for (const character of alphabet) {
++        assert.equal(validateEventCode(`EVT-${character.repeat(10)}`), true);
++    }
++});
++
++const EVENT_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
++
++test('generateEventCode creates codes with the exact EVT prefix and length', () => {
++    for (let i = 0; i < 200; i += 1) {
+         const code = generateEventCode();
++        assert.equal(typeof code, 'string');
++        assert.equal(code.length, 14);
++        assert.equal(code.startsWith('EVT-'), true);
+         assert.equal(validateEventCode(code), true);
+-        generated.add(code);
+     }
+-    assert.equal(generated.size, 20);
++});
++
++test('generateEventCode only uses the allowed alphabet and never ambiguous characters', () => {
++    for (let i = 0; i < 500; i += 1) {
++        const suffix = generateEventCode().slice(4);
++        for (const character of suffix) {
++            assert.equal(
++                EVENT_CODE_ALPHABET.includes(character),
++                true,
++                `unexpected character ${character}`
++            );
++            assert.equal('IO01'.includes(character), false);
++        }
++    }
++});
++
++test('generateEventCode creates unique codes', () => {
++    const generated = new Set();
++    for (let i = 0; i < 2000; i += 1) {
++        generated.add(generateEventCode());
++    }
++    assert.equal(generated.size, 2000);
++});
++
++test('generateEventCode does not rely on Math.random', () => {
++    const originalRandom = Math.random;
++    Math.random = () => {
++        throw new Error('Math.random must not be used for event codes');
++    };
++    try {
++        assert.equal(validateEventCode(generateEventCode()), true);
++    } finally {
++        Math.random = originalRandom;
++    }
+ });
+ 
+ //Event Venue Validation
+--- a/backend/tests/integration/event.test.js
++++ b/backend/tests/integration/event.test.js
+@@ -7,7 +7,11 @@
+ import app from '../../src/app.js';
+ import db from '../../src/database/init.js';
+ import { validateEventCode } from '../../src/modules/events/event.validation.js';
+-import { createEvent, EventCodeGenerationError } from '../../src/modules/events/event.service.js';
++import {
++  createEvent,
++  EventCodeGenerationError,
++  isEventCodeUniqueViolation,
++} from '../../src/modules/events/event.service.js';
+ 
+ const JWT_SECRET = process.env.JWT_SECRET;
+ 
+@@ -20,6 +24,39 @@
+   available_seats: 100,
+ });
+ 
++const EVENT_COLUMNS =
++  'event_code, name, venue, category, date_time, ticket_price, available_seats';
++
++const createStoredEvent = async () => {
++  const response = await request(app)
++    .post('/api/events')
++    .set('Authorization', `Bearer ${adminToken}`)
++    .send(validEvent());
++
++  assert.equal(response.status, 201);
++  return response.body.event;
++};
++
++const readStoredEvent = (id) =>
++  db.prepare(`SELECT ${EVENT_COLUMNS} FROM events WHERE id = ?`).get(id);
++
++const insertStartedEvent = () =>
++  db.prepare(`
++    INSERT INTO events (
++      event_code, name, venue, category,
++      date_time, ticket_price, available_seats
++    )
++    VALUES (?, ?, ?, ?, ?, ?, ?)
++  `).run(
++    'EVT-5STARTED22',
++    'Started Event',
++    'Old Hall',
++    'Technology',
++    new Date(Date.now() - 3600000).toISOString(),
++    50000,
++    100
++  ).lastInsertRowid;
++
+ let adminToken;
+ let customerToken;
+ 
+@@ -829,43 +866,58 @@
+ });
+ 
+ test('should reject an event update with missing fields', async () => {
++  const stored = await createStoredEvent();
++  const before = readStoredEvent(stored.id);
++
+   const event = validEvent();
+   delete event.venue;
+ 
+   const response = await request(app)
+-    .put('/api/events/1')
++    .put(`/api/events/${stored.id}`)
+     .set('Authorization', `Bearer ${adminToken}`)
+     .send(event);
+ 
+   assert.equal(response.status, 400);
++
++  assert.deepEqual(readStoredEvent(stored.id), before);
+ });
+ 
+ test('should reject an event update with unexpected fields', async () => {
++  const stored = await createStoredEvent();
++  const before = readStoredEvent(stored.id);
++
+   const event = {
+     ...validEvent(),
+     unexpected_field: 'not allowed',
+   };
+ 
+   const response = await request(app)
+-    .put('/api/events/1')
++    .put(`/api/events/${stored.id}`)
+     .set('Authorization', `Bearer ${adminToken}`)
+     .send(event);
+ 
+   assert.equal(response.status, 400);
++
++  assert.deepEqual(readStoredEvent(stored.id), before);
+ });
+ 
+ test('should reject an event update with an empty name', async () => {
++  const stored = await createStoredEvent();
++  const before = readStoredEvent(stored.id);
++
+   const event = {
+     ...validEvent(),
+     name: '   ',
+   };
+ 
+   const response = await request(app)
+-    .put('/api/events/1')
++    .put(`/api/events/${stored.id}`)
+     .set('Authorization', `Bearer ${adminToken}`)
+     .send(event);
+ 
+   assert.equal(response.status, 400);
++
++  assert.deepEqual(readStoredEvent(stored.id), before);
+ });
+ 
+ test('should reject client attempts to override event_code when updating an event and preserve the existing code', async () => {
+@@ -896,8 +948,11 @@
+ });
+ 
+ test('should reject an event update with a negative ticket price', async () => {
++  const stored = await createStoredEvent();
++  const before = readStoredEvent(stored.id);
++
+   const response = await request(app)
+-    .put('/api/events/1')
++    .put(`/api/events/${stored.id}`)
+     .set('Authorization', `Bearer ${adminToken}`)
+     .send({
+       ...validEvent(),
+@@ -905,11 +960,16 @@
+     });
+ 
+   assert.equal(response.status, 400);
++
++  assert.deepEqual(readStoredEvent(stored.id), before);
+ });
+ 
+ test('should reject an event update with a decimal ticket price', async () => {
++  const stored = await createStoredEvent();
++  const before = readStoredEvent(stored.id);
++
+   const response = await request(app)
+-    .put('/api/events/1')
++    .put(`/api/events/${stored.id}`)
+     .set('Authorization', `Bearer ${adminToken}`)
+     .send({
+       ...validEvent(),
+@@ -917,11 +977,16 @@
+     });
+ 
+   assert.equal(response.status, 400);
++
++  assert.deepEqual(readStoredEvent(stored.id), before);
+ });
+ 
+ test('should reject an event update with zero available seats', async () => {
++  const stored = await createStoredEvent();
++  const before = readStoredEvent(stored.id);
++
+   const response = await request(app)
+-    .put('/api/events/1')
++    .put(`/api/events/${stored.id}`)
+     .set('Authorization', `Bearer ${adminToken}`)
+     .send({
+       ...validEvent(),
+@@ -929,11 +994,16 @@
+     });
+ 
+   assert.equal(response.status, 400);
++
++  assert.deepEqual(readStoredEvent(stored.id), before);
+ });
+ 
+ test('should reject an event update with negative available seats', async () => {
++  const stored = await createStoredEvent();
++  const before = readStoredEvent(stored.id);
++
+   const response = await request(app)
+-    .put('/api/events/1')
++    .put(`/api/events/${stored.id}`)
+     .set('Authorization', `Bearer ${adminToken}`)
+     .send({
+       ...validEvent(),
+@@ -941,11 +1011,16 @@
+     });
+ 
+   assert.equal(response.status, 400);
++
++  assert.deepEqual(readStoredEvent(stored.id), before);
+ });
+ 
+ test('should reject an event update with an invalid date-time', async () => {
++  const stored = await createStoredEvent();
++  const before = readStoredEvent(stored.id);
++
+   const response = await request(app)
+-    .put('/api/events/1')
++    .put(`/api/events/${stored.id}`)
+     .set('Authorization', `Bearer ${adminToken}`)
+     .send({
+       ...validEvent(),
+@@ -953,11 +1028,16 @@
+     });
+ 
+   assert.equal(response.status, 400);
++
++  assert.deepEqual(readStoredEvent(stored.id), before);
+ });
+ 
+ test('should reject an event update with a past date-time', async () => {
++  const stored = await createStoredEvent();
++  const before = readStoredEvent(stored.id);
++
+   const response = await request(app)
+-    .put('/api/events/1')
++    .put(`/api/events/${stored.id}`)
+     .set('Authorization', `Bearer ${adminToken}`)
+     .send({
+       ...validEvent(),
+@@ -965,6 +1045,8 @@
+     });
+ 
+   assert.equal(response.status, 400);
++
++  assert.deepEqual(readStoredEvent(stored.id), before);
+ });
+ 
+ test('admin should delete an existing event successfully', async () => {
+@@ -1327,3 +1409,223 @@
+     assert.equal(malformedBodyResponse.status, 400);
+   });
+ });
++
++// Event code generation: collisions, retries and error classification
++
++test('should retry only the colliding attempts and leave exactly one new row', () => {
++  const existing = validEvent();
++  const collidingCode = 'EVT-7K4M9Q2PXA';
++
++  db.prepare(`
++    INSERT INTO events (
++      event_code, name, venue, category,
++      date_time, ticket_price, available_seats
++    )
++    VALUES (?, ?, ?, ?, ?, ?, ?)
++  `).run(
++    collidingCode,
++    existing.name,
++    existing.venue,
++    existing.category,
++    existing.date_time,
++    existing.ticket_price,
++    existing.available_seats
++  );
++
++  const codes = [collidingCode, collidingCode, 'EVT-9K4M9Q2PXC'];
++  let attempts = 0;
++  const created = createEvent(validEvent(), {
++    generateCode: () => codes[attempts++],
++    maxAttempts: 5,
++  });
++
++  assert.equal(attempts, 3);
++  assert.equal(created.event_code, 'EVT-9K4M9Q2PXC');
++  assert.equal(db.prepare('SELECT COUNT(*) AS count FROM events').get().count, 2);
++});
++
++test('should stop after exactly maxAttempts collisions and not insert a row', () => {
++  const existing = validEvent();
++  const collidingCode = 'EVT-7K4M9Q2PXA';
++
++  db.prepare(`
++    INSERT INTO events (
++      event_code, name, venue, category,
++      date_time, ticket_price, available_seats
++    )
++    VALUES (?, ?, ?, ?, ?, ?, ?)
++  `).run(
++    collidingCode,
++    existing.name,
++    existing.venue,
++    existing.category,
++    existing.date_time,
++    existing.ticket_price,
++    existing.available_seats
++  );
++
++  let attempts = 0;
++  assert.throws(
++    () =>
++      createEvent(validEvent(), {
++        generateCode: () => {
++          attempts += 1;
++          return collidingCode;
++        },
++        maxAttempts: 4,
++      }),
++    (error) => {
++      assert.ok(error instanceof EventCodeGenerationError);
++      assert.equal(error.code, undefined);
++      assert.equal(error.message.includes(collidingCode), false);
++      return true;
++    }
++  );
++
++  assert.equal(attempts, 4);
++  assert.equal(db.prepare('SELECT COUNT(*) AS count FROM events').get().count, 1);
++});
++
++test('should reject an invalid maxAttempts option', () => {
++  for (const maxAttempts of [0, -1, 1.5, Number.NaN, '3']) {
++    assert.throws(
++      () =>
++        createEvent(validEvent(), {
++          generateCode: () => 'EVT-7K4M9Q2PXA',
++          maxAttempts,
++        }),
++      RangeError
++    );
++  }
++  assert.equal(db.prepare('SELECT COUNT(*) AS count FROM events').get().count, 0);
++});
++
++test('isEventCodeUniqueViolation recognises only a unique violation on events.event_code', () => {
++  const make = (code, message) => Object.assign(new Error(message), { code });
++
++  assert.equal(
++    isEventCodeUniqueViolation(
++      make('SQLITE_CONSTRAINT_UNIQUE', 'UNIQUE constraint failed: events.event_code')
++    ),
++    true
++  );
++  assert.equal(
++    isEventCodeUniqueViolation(
++      make('SQLITE_CONSTRAINT_UNIQUE', 'UNIQUE constraint failed: events.name')
++    ),
++    false
++  );
++  assert.equal(
++    isEventCodeUniqueViolation(
++      make('SQLITE_CONSTRAINT_PRIMARYKEY', 'UNIQUE constraint failed: events.id')
++    ),
++    false
++  );
++  assert.equal(
++    isEventCodeUniqueViolation(
++      make('SQLITE_CONSTRAINT_NOTNULL', 'NOT NULL constraint failed: events.event_code')
++    ),
++    false
++  );
++  assert.equal(isEventCodeUniqueViolation(new TypeError('boom')), false);
++  assert.equal(isEventCodeUniqueViolation(null), false);
++  assert.equal(isEventCodeUniqueViolation(undefined), false);
++});
++
++test('should return distinct generated codes for several events created through the API', async () => {
++  const codes = new Set();
++  for (let i = 0; i < 10; i += 1) {
++    const created = await createStoredEvent();
++    assert.equal(validateEventCode(created.event_code), true);
++    codes.add(created.event_code);
++  }
++  assert.equal(codes.size, 10);
++});
++
++// Event update: success, immutability and started-event restriction
++
++test('admin update should persist every editable field and keep the event code', async () => {
++  const created = await createStoredEvent();
++  const changes = {
++    name: 'Renamed Conference',
++    venue: 'Another Hall',
++    category: 'Education',
++    date_time: new Date(Date.now() + 14 * 86400000).toISOString(),
++    ticket_price: 75000,
++    available_seats: 150,
++  };
++
++  const response = await request(app)
++    .put(`/api/events/${created.id}`)
++    .set('Authorization', `Bearer ${adminToken}`)
++    .send(changes);
++
++  assert.equal(response.status, 200);
++  assert.equal(response.body.event.id, created.id);
++  assert.equal(response.body.event.event_code, created.event_code);
++
++  assert.deepEqual(readStoredEvent(created.id), {
++    event_code: created.event_code,
++    ...changes,
++  });
++});
++
++test('should reject an update that resends the existing event code unchanged', async () => {
++  const created = await createStoredEvent();
++
++  const response = await request(app)
++    .put(`/api/events/${created.id}`)
++    .set('Authorization', `Bearer ${adminToken}`)
++    .send({ ...validEvent(), name: 'Changed', event_code: created.event_code });
++
++  assert.equal(response.status, 400);
++  assert.equal(readStoredEvent(created.id).name, created.name);
++});
++
++test('should reject an update that includes event_code as null or non-string', async () => {
++  const created = await createStoredEvent();
++
++  for (const value of [null, 12345, {}, []]) {
++    const response = await request(app)
++      .put(`/api/events/${created.id}`)
++      .set('Authorization', `Bearer ${adminToken}`)
++      .send({ ...validEvent(), event_code: value });
++
++    assert.equal(response.status, 400);
++  }
++  assert.equal(readStoredEvent(created.id).event_code, created.event_code);
++});
++
++test('should not allow editing an event that has already started', async () => {
++  const startedId = insertStartedEvent();
++  const before = readStoredEvent(startedId);
++
++  const response = await request(app)
++    .put(`/api/events/${startedId}`)
++    .set('Authorization', `Bearer ${adminToken}`)
++    .send({ ...validEvent(), name: 'Attempted Edit' });
++
++  assert.equal(response.status, 409);
++  assert.equal(response.body.success, false);
++  assert.deepEqual(readStoredEvent(startedId), before);
++});
++
++test('should still report 404 (not 409) when updating a nonexistent event with a valid payload', async () => {
++  const response = await request(app)
++    .put('/api/events/999999')
++    .set('Authorization', `Bearer ${adminToken}`)
++    .send(validEvent());
++
++  assert.equal(response.status, 404);
++});
++
++test('should validate input before reporting that an event has started', async () => {
++  const startedId = insertStartedEvent();
++
++  const response = await request(app)
++    .put(`/api/events/${startedId}`)
++    .set('Authorization', `Bearer ${adminToken}`)
++    .send({ ...validEvent(), ticket_price: -1 });
++
++  assert.equal(response.status, 400);
++});
