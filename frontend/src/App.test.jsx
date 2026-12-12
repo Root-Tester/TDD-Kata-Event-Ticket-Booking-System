@@ -1,5 +1,12 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import App from './App.jsx';
 
 afterEach(() => {
@@ -253,4 +260,247 @@ describe('App', () => {
       ).toBeInTheDocument();
     }
   );
+});
+
+const getLoginActions = () => [
+  ...screen.queryAllByRole('button', { name: /^log\s?in$/i }),
+  ...screen.queryAllByRole('link', { name: /^log\s?in$/i }),
+];
+
+const openLoginForm = () => {
+  const [loginAction] = getLoginActions();
+  if (!loginAction) {
+    throw new Error('Expected a Login button or link to be rendered');
+  }
+  fireEvent.click(loginAction);
+  const emailInput = screen.getByLabelText(/email/i);
+  const loginForm = emailInput.closest('form');
+  if (!loginForm) {
+    throw new Error('Expected login fields to be inside a form');
+  }
+  return loginForm;
+};
+
+const fillLoginCredentials = (
+  loginForm,
+  { email = 'customer@example.com', password = 'Password123' } = {}
+) => {
+  fireEvent.change(within(loginForm).getByLabelText(/email/i), {
+    target: { value: email },
+  });
+  fireEvent.change(within(loginForm).getByLabelText(/password/i), {
+    target: { value: password },
+  });
+};
+
+const submitLoginForm = (loginForm, credentials) => {
+  fillLoginCredentials(loginForm, credentials);
+  const submitButton = within(loginForm).getByRole('button', {
+    name: /log\s?in|sign\s?in/i,
+  });
+  fireEvent.click(submitButton);
+};
+
+const createLoginSuccessResponse = () => ({
+  ok: true,
+  status: 200,
+  json: vi.fn().mockResolvedValue({
+    success: true,
+    token: 'jwt-token-placeholder',
+    user: {
+      id: 1,
+      name: 'Example Customer',
+      email: 'customer@example.com',
+      role: 'customer',
+      created_at: '2026-12-12T12:00:00.000Z',
+    },
+  }),
+});
+
+describe('Customer login', () => {
+  it('provides a Login action from the landing and registration experience', () => {
+    render(<App />);
+
+    expect(getLoginActions().length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Get Started' }));
+
+    expect(getLoginActions().length).toBeGreaterThan(0);
+  });
+
+  it('displays a login form with Email and Password fields when Login is clicked', () => {
+    render(<App />);
+
+    const loginForm = openLoginForm();
+
+    expect(within(loginForm).getByLabelText(/email/i)).toBeInTheDocument();
+    expect(within(loginForm).getByLabelText(/password/i)).toBeInTheDocument();
+    expect(
+      within(loginForm).queryByLabelText(/full name/i)
+    ).not.toBeInTheDocument();
+    expect(
+      within(loginForm).getByRole('button', { name: /log\s?in|sign\s?in/i })
+    ).toBeInTheDocument();
+  });
+
+  it('submits valid credentials with POST to /api/auth/login', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(createLoginSuccessResponse());
+    vi.stubGlobal('fetch', fetchMock);
+    render(<App />);
+
+    const loginForm = openLoginForm();
+    submitLoginForm(loginForm);
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/auth/login',
+        expect.objectContaining({
+          method: 'POST',
+          headers: expect.objectContaining({
+            'Content-Type': 'application/json',
+          }),
+          body: expect.any(String),
+        })
+      );
+    });
+  });
+
+  it('sends a login request body containing exactly email and password', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(createLoginSuccessResponse());
+    vi.stubGlobal('fetch', fetchMock);
+    render(<App />);
+
+    const loginForm = openLoginForm();
+    submitLoginForm(loginForm, {
+      email: 'customer@example.com',
+      password: 'Password123',
+    });
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    const [, requestOptions] = fetchMock.mock.calls[0];
+    const parsedBody = JSON.parse(requestOptions.body);
+
+    expect(Object.keys(parsedBody).sort()).toEqual(['email', 'password']);
+    expect(parsedBody).toEqual({
+      email: 'customer@example.com',
+      password: 'Password123',
+    });
+  });
+
+  it('displays an accurate credentials-verified message on HTTP 200', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(createLoginSuccessResponse())
+    );
+    render(<App />);
+
+    const loginForm = openLoginForm();
+    submitLoginForm(loginForm);
+
+    expect(
+      await screen.findByText(
+        'Credentials verified for Example Customer, but frontend session handling is not yet implemented.'
+      )
+    ).toBeInTheDocument();
+  });
+
+  it('displays "Invalid email or password" on HTTP 401', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 401,
+        json: vi.fn().mockResolvedValue({
+          success: false,
+          message: 'Invalid email or password',
+        }),
+      })
+    );
+    render(<App />);
+
+    const loginForm = openLoginForm();
+    submitLoginForm(loginForm, {
+      email: 'customer@example.com',
+      password: 'WrongPassword123',
+    });
+
+    expect(
+      await screen.findByText('Invalid email or password')
+    ).toBeInTheDocument();
+  });
+
+  it('displays a meaningful validation message on HTTP 400', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 400,
+        json: vi.fn().mockResolvedValue({
+          success: false,
+          errors: {
+            formErrors: [],
+            fieldErrors: {
+              email: ['Invalid email address'],
+            },
+          },
+        }),
+      })
+    );
+    render(<App />);
+
+    const loginForm = openLoginForm();
+    fillLoginCredentials(loginForm, {
+      email: 'invalid-email',
+      password: 'Password123',
+    });
+    fireEvent.submit(loginForm);
+
+    expect(
+      await screen.findByText(
+        /invalid email address|please check your.*details|valid email|password is required/i
+      )
+    ).toBeInTheDocument();
+  });
+
+  it('displays a meaningful connection error on network failure', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockRejectedValue(new Error('Network unavailable'))
+    );
+    render(<App />);
+
+    const loginForm = openLoginForm();
+    submitLoginForm(loginForm);
+
+    expect(
+      await screen.findByText(/unable to connect|connection|network/i)
+    ).toBeInTheDocument();
+  });
+
+  it('displays a meaningful server error on HTTP 500', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 500,
+        json: vi.fn().mockResolvedValue({
+          success: false,
+          message: 'Internal server error',
+        }),
+      })
+    );
+    render(<App />);
+
+    const loginForm = openLoginForm();
+    submitLoginForm(loginForm);
+
+    expect(
+      await screen.findByText(
+        /internal server error|server error|something went wrong|could not.*log ?in|try again/i
+      )
+    ).toBeInTheDocument();
+  });
 });
