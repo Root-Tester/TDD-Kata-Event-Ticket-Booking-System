@@ -15,7 +15,7 @@ Event ownership and permissions are enforced by the backend. Events display the 
 ## Technology
 
 - **Frontend:** React 19, Vite, Tailwind CSS 4, Vitest, and React Testing Library.
-- **Backend:** Node.js ES modules, Express 5, Zod validation, bcrypt password hashing, JWT access tokens, and a database adapter for SQLite/libSQL.
+- **Backend:** Node.js ES modules, Express 5, Zod validation, bcrypt password hashing, JWT access tokens, `better-sqlite3` for local SQLite, and `@libsql/client` for the remote database.
 - **Database:** SQLite under `backend/.data/` for local development and tests; Turso/libSQL for durable Vercel deployments.
 
 ## Prerequisites
@@ -94,7 +94,7 @@ The other backend settings in `.env.example` are:
 | --- | --- | --- |
 | `PORT` | Backend HTTP port | `4000` |
 | `JWT_SECRET` | Signs and verifies access tokens; required | Generate a local secret using the command above |
-| `JWT_EXPIRES_IN` | Access-token lifetime | `10m` |
+| `JWT_EXPIRES_IN` | Access-token lifetime | `10m` in `.env.example`; Vercel Production is currently set to `1h` |
 | `FRONTEND_URL` | Allowed browser origin(s) for direct API requests, comma-separated | `http://localhost:5173` |
 | `ADMIN_NAME` | Seeded platform admin display name | `Platform Administrator` |
 | `ADMIN_EMAIL` | Seeded platform admin email | Example value in `.env.example` |
@@ -159,9 +159,11 @@ GitHub Actions runs the backend tests and frontend tests, lint, and build on pus
 
 The repository is configured as one Vercel project: Vercel builds the React frontend into the root `public/` directory and runs the Express API from the root `app.js` entry point. The deployed frontend calls `/api` on the same origin. Production data is stored in Turso (libSQL), because Vercel function filesystems are temporary and must not hold the SQLite database.
 
-### 1. Create the production database
+### 1. Provision Turso through Vercel Marketplace
 
-Create a database with [Turso](https://turso.tech/) and generate a database auth token in the Turso dashboard or CLI. Keep the database URL and token private. New database tables are initialized automatically by the API at startup. Vercel does not import your local `backend/.data/` data; the deployed database starts empty.
+In the Vercel team dashboard, open **Marketplace**, choose [Turso Cloud](https://vercel.com/marketplace/tursocloud), and install its **database** product. Connect it to the `eventsphere` Vercel project and select **Production**. Accept Turso's marketplace terms if prompted. Turso provisions the remote SQLite-compatible database and injects `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` into the selected Vercel environment. The current project resource is named `eventsphere-db`.
+
+The deployed backend uses `@libsql/client` to connect to the Vercel Marketplace database. Do not create or upload a SQLite database file to Vercel: function filesystems are temporary. New database tables are initialized automatically when the API starts. The Turso database starts empty; Vercel does not copy local data from `backend/.data/`.
 
 ### 2. Import the GitHub repository into Vercel
 
@@ -171,16 +173,18 @@ Create a database with [Turso](https://turso.tech/) and generate a database auth
 4. Use the repository's `vercel.json` settings: Express framework, `npm install --include=optional`, and `npm run build`. The root package pins Vercel to Node.js 24. The Express entry serves the React page for browser routes and loads the backend only for `/api/*` requests.
 5. Keep the Git repository connected. Vercel then creates preview deployments for pull requests and deploys commits pushed to the configured production branch (the Git provider's default branch unless changed in Vercel).
 
-### 3. Add Vercel environment variables
+### 3. Configure application environment variables
 
-In **Project > Settings > Environment Variables**, add these as server-side variables for **Production** and **Preview**. Add **Development** too if you use `vercel dev`. Vercel reads them from project settings; do not commit a `.env` file or put secrets in GitHub.
+Turso's Marketplace integration supplies `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` for the environment you connected in step 1. For Preview deployments, connect the database resource to Preview too, or configure a separate Turso database and its credentials. For `vercel dev`, pull the desired environment with the Vercel CLI or set both Turso variables in `backend/.env`.
+
+In **Project > Settings > Environment Variables**, configure these application variables server-side for **Production**. Configure Preview (and Development if used) as appropriate. Vercel reads them from project settings; do not commit a `.env` file or put secrets in GitHub.
 
 | Variable | Value |
 | --- | --- |
-| `TURSO_DATABASE_URL` | Turso database URL, usually `libsql://<database>-<organization>.turso.io` |
-| `TURSO_AUTH_TOKEN` | Auth token generated for that Turso database |
+| `TURSO_DATABASE_URL` | Injected by the Turso Marketplace integration; don't add a duplicate manually |
+| `TURSO_AUTH_TOKEN` | Injected by the Turso Marketplace integration; keep it secret |
 | `JWT_SECRET` | A fresh random secret. Generate locally with `node -p "require('node:crypto').randomBytes(64).toString('hex')"` and paste its output into Vercel. |
-| `JWT_EXPIRES_IN` | `10m` |
+| `JWT_EXPIRES_IN` | Access-token lifetime. Current Production setting: `1h`; `10m` is the application default when unset. |
 | `ADMIN_NAME` | Name for the initial Platform Admin account |
 | `ADMIN_EMAIL` | Email for the initial Platform Admin account |
 | `ADMIN_PASSWORD` | A unique, strong password for the initial Platform Admin account |
@@ -189,9 +193,9 @@ Do not prefix these backend values with `VITE_`. Never commit real credentials o
 
 ### 4. Deploy and check the app
 
-Deploy the project from Vercel, or push a commit to the connected production branch. Once the deployment is Ready, open its URL and check `/api/health`; it should return a JSON success response. Register a test account and sign in using the Platform Admin credentials configured above. Future pushes to the production branch deploy automatically; pull requests receive Vercel preview deployments.
+Deploy the project from Vercel, or push a commit to the connected production branch. Once the deployment is Ready, check `/api/health`; it should return HTTP 200 with a JSON success response. Check `/api/events`; a new database should return HTTP 200 with an empty events array until events are added. Register a test account and sign in using the Platform Admin credentials configured above. Future pushes to the production branch deploy automatically; pull requests receive Vercel preview deployments. If Vercel Deployment Protection is enabled for the project, the deployment URL may require Vercel authentication.
 
-For local development and tests, the backend continues to use SQLite under `backend/.data/`. To run the deployed architecture locally, provide both Turso variables to the backend process. Vercel configuration reference: [Express on Vercel](https://vercel.com/docs/frameworks/backend/express) and [Git deployments](https://vercel.com/docs/deployments/git).
+For local development and tests, the backend uses SQLite under `backend/.data/`. To run against the same remote Turso database locally, provide both Turso variables to the backend process; this is optional. Never use the same production database for tests that delete or mutate fixtures. Vercel configuration references: [Express on Vercel](https://vercel.com/docs/frameworks/backend/express), [Git deployments](https://vercel.com/docs/deployments/git), and [Marketplace storage](https://vercel.com/docs/marketplace-storage).
 
 ## My AI Usage
 
@@ -209,7 +213,7 @@ AI tools made it faster to understand the existing code, iterate through test-fi
 ## Repository layout
 
 ```text
-backend/   Express API, SQLite/Turso database adapters and seeds, backend tests
+backend/   Express API, local SQLite and remote Turso adapters/seeds, backend tests
 frontend/  React application, Vite configuration, frontend tests
 docs/      Project, technical, implementation, and test documentation
 prompts/   AI-assisted development prompts and available transcripts

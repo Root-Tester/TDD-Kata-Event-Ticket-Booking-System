@@ -5,7 +5,7 @@
 - `frontend/`: React application built with Vite and Tailwind CSS. Route selection is handled by the existing app shell. API calls use the shared request/auth context.
 - `backend/src/app.js`: Express app, JSON request parsing, allowed-origin CORS handling, and API router mounting.
 - `backend/src/modules/`: authentication, event, booking, and platform routes/services.
-- `backend/src/database/`: SQLite connection and schema migration for local/test runs, plus Turso/libSQL connection, schema initialization, and seed scripts for deployment.
+- `backend/src/database/`: local/test SQLite connection and schema migrations, plus an `@libsql/client` connection to Turso for Vercel, remote schema initialization, and seed scripts.
 - Root `app.js`, `vercel.json`, and the Vite output configuration provide a single-origin Vercel deployment: Express serves the SPA entry page, `/api/*` loads the backend, and `public/` holds the frontend bundle and is included for deep-link fallback.
 - `backend/src/middleware/auth.middleware.js`: token authentication and current-database-role permission checks.
 
@@ -72,7 +72,7 @@ Event reads join the event's `organiser_id` with the user profile to include pos
 
 ## Persistent data
 
-Local development and tests use a SQLite file under `backend/.data/`. Vercel deployments use the external Turso/libSQL database configured with `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`; Vercel's function filesystem is not persistent storage. Remote schema creation is idempotent and runs during API initialization. Core tables include:
+Local development and tests use a SQLite file under `backend/.data/`. Vercel deployments use the Turso database provisioned through the Vercel Marketplace integration. The integration injects `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` for each connected environment. The backend connects remotely using `@libsql/client`; Vercel's function filesystem is not persistent storage. Remote schema creation is idempotent and runs during API initialization. The current production database is newly provisioned, so it has no event data yet. Core tables include:
 
 - `users`: credentials (bcrypt hash), role, contact/profile fields, and organiser/admin-specific profile fields.
 - `events`: event code, owner, title, venue, category, ISO date-time, ticket price in paise, inventory, moderation status, image URL/data URL, and optional description.
@@ -80,7 +80,7 @@ Local development and tests use a SQLite file under `backend/.data/`. Vercel dep
 - `refresh_tokens`: hashed refresh token, token family, expiry, use, and revocation timestamps.
 - `event_reports` and `audit_logs`: submitted reports and platform moderation history.
 
-The SQLite schema uses additive `ALTER TABLE` operations for event ownership, moderation status, artwork, and descriptions. Turso initialization creates the current schema with `CREATE TABLE IF NOT EXISTS`; it does not migrate local SQLite data or older Turso schema versions.
+The local SQLite schema uses additive `ALTER TABLE` operations for event ownership, moderation status, artwork, and descriptions. Turso initialization creates the current schema with `CREATE TABLE IF NOT EXISTS`; it does not import local SQLite data or migrate older Turso schema versions. Run data/schema migrations deliberately before replacing an existing production database.
 
 ## Session behavior
 
@@ -93,4 +93,4 @@ The frontend keeps the short-lived access JWT in React memory. The server sets a
 - Frontend static checks: ESLint.
 - Production frontend bundle: Vite build.
 
-Latest recorded full suite: 331 backend tests passed, 0 failed; 46 frontend tests passed, 0 failed. Frontend lint and the root production build also passed under Node.js 24. The latest Vercel deployment serves the homepage, client-side page routes, and frontend assets successfully. API routes return 503 until Vercel environment variables are configured; no live Turso requests have succeeded yet. See [TEST_REPORT.md](TEST_REPORT.md) for run details and limits.
+Latest recorded full suite: 331 backend tests passed, 0 failed; 46 frontend tests passed, 0 failed. Frontend lint and the root production build also passed under Node.js 24. Production deployment `abc22d5` is Ready. Live checks return HTTP 200 from `/api/health` and `/api/events`; the latter currently returns an empty event list because the Turso database was just provisioned. See [TEST_REPORT.md](TEST_REPORT.md) for run details and limits.

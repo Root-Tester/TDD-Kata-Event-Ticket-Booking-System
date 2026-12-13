@@ -48,4 +48,4 @@ Follow the root [README](../README.md) for prerequisites, environment configurat
 - No email verification, OTP/SMS, or email-based password recovery.
 - One general ticket price per event.
 - Event uploads are stored as bounded data URLs in the configured database; large media storage is not implemented.
-- Production deployment needs secure Vercel environment variables and a configured Turso database; local SQLite data is not copied to production.
+- Production uses the Turso database provisioned through Vercel Marketplace. Vercel injects its URL and auth token into the connected environment; local SQLite data is not copied to production. The current production database starts empty and receives its schema automatically from the API.

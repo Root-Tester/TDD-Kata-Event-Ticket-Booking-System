@@ -30,8 +30,10 @@ The existing Git history already contained work for event update/delete/inventor
 8. Additive database columns and API persistence were added for event artwork and descriptions.
 9. Event reads include the event poster's available name and contact details. Creation associates the authenticated user with the event, and event-edit/add-seat API actions enforce poster ownership; the UI also hides those actions for other users' events.
 10. Updated project documentation with a consolidated local setup guide, project overview, technical reference, frontend guide, and test report.
-11. Added Vercel deployment support: root Express entry point, workspace install/build commands, frontend output under `public/`, client-route rewrites, and Turso/libSQL persistence while retaining SQLite locally.
-12. Expanded Vercel instructions to cover Git integration, production and preview environment variables, JWT secret generation, Platform Admin seeding, and health-check verification. Screenshot images in the root README are centered.
+11. Added Vercel deployment support: root Express entry point, workspace install/build commands, frontend output under `public/`, and Turso/libSQL persistence while retaining SQLite locally.
+12. Expanded Vercel instructions to cover Git integration, Turso Marketplace provisioning, production and preview environment variables, JWT secret generation, Platform Admin seeding, and health-check verification. Screenshot images in the root README are centered.
+13. Provisioned the Vercel Marketplace Turso resource `eventsphere-db` and connected it to the `eventsphere` Production environment. Vercel now injects the required Turso URL and auth token.
+14. Diagnosed a Turso HTTP 404 on event queries and changed the remote adapter from `@tursodatabase/serverless/compat` to the Marketplace documented `@libsql/client`. Local development and tests continue to use `better-sqlite3`.
 
 ## Verification snapshot
 
@@ -43,10 +45,12 @@ Latest full verification recorded after the implementation changes:
 - Frontend Vite production build: passed.
 - Root workspace build and Vercel Express entry syntax checks: passed.
 - Node.js runtime aligned to 24.x for local setup, GitHub Actions, and Vercel; root Express dependency is declared so the deployed entry point can resolve it.
-- Vercel production build on commit `4879d35`: Ready. The homepage, deep links, JavaScript, and CSS return 200. API routes return 503 until the Vercel project receives its server-side environment variables; live Turso access is pending configuration.
+- Current release commit `abc22d5` (`feat: connect Turso with libsql client`) is deployed to Vercel Production on Node.js 24.x.
+- Backend suite after the Turso driver change: 331 passed, 0 failed. Frontend suite: 46 passed, 0 failed. Frontend lint and root production build passed.
+- Live Production API checks return HTTP 200 for `/api/health` and `/api/events`; the new database currently returns an empty events array. No local SQLite data was imported.
 
 Tests include refresh-token session lifecycle/security, role boundaries, event ownership, booking inventory/quantity totals, event artwork validation/persistence, category selection behavior, and appearance preference persistence.
 
 ## Release handling
 
-Detailed current results are in [TEST_REPORT.md](TEST_REPORT.md). Local installation and startup instructions are in the root [README](../README.md). No database reset was performed.
+Detailed current results are in [TEST_REPORT.md](TEST_REPORT.md). Local installation and startup instructions are in the root [README](../README.md). The new Turso database was provisioned empty; the prior local SQLite database was not reset or modified.
