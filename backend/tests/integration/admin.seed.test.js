@@ -139,9 +139,40 @@ describe('Administrator seeding and role boundaries', () => {
     assert.equal(response.body.user.role, 'admin');
 
     const stored = db
-      .prepare('SELECT role FROM users WHERE email = ?')
+      .prepare('SELECT id, role, admin_approved FROM users WHERE email = ?')
       .get('wannabe@example.com');
     assert.equal(stored.role, 'admin');
+    assert.equal(stored.admin_approved, 0);
+
+    const pendingLogin = await request(app).post('/api/auth/login').send({
+      email: 'wannabe@example.com', password: 'CustomerPassword!1',
+    });
+    assert.equal(pendingLogin.status, 403);
+    assert.match(pendingLogin.body.message, /approval/i);
+
+    await seedAdmin(db, ADMIN_CONFIG);
+    const platformLogin = await request(app).post('/api/auth/login').send({
+      email: ADMIN_CONFIG.email, password: ADMIN_CONFIG.password,
+    });
+    assert.equal(platformLogin.status, 200);
+    const approvals = await request(app)
+      .get('/api/platform/admin-approvals')
+      .set('Authorization', `Bearer ${platformLogin.body.token}`);
+    assert.equal(approvals.status, 200);
+    assert.equal(approvals.body.users.length, 1);
+    assert.equal(approvals.body.users[0].email, 'wannabe@example.com');
+
+    const approval = await request(app)
+      .put(`/api/platform/admin-approvals/${stored.id}/approve`)
+      .set('Authorization', `Bearer ${platformLogin.body.token}`);
+    assert.equal(approval.status, 200);
+    assert.equal(approval.body.user.admin_approved, 1);
+
+    const approvedLogin = await request(app).post('/api/auth/login').send({
+      email: 'wannabe@example.com', password: 'CustomerPassword!1',
+    });
+    assert.equal(approvedLogin.status, 200);
+    assert.equal(approvedLogin.body.user.role, 'admin');
 
     const platformAttempt = await request(app)
       .post('/api/auth/register')

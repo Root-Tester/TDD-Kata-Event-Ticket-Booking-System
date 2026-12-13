@@ -8,7 +8,7 @@
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   color-scheme: light;
-  background: #020617;
+  background: #070b1a;
 }
 
 * {
@@ -24,4 +24,244 @@ body,
 
 body {
   min-width: 320px;
+  background: #070b1a;
+}
+
+.app-shell {
+  min-height: 100vh;
+  background-image: radial-gradient(ellipse at 12% -8%, rgba(99, 102, 241, 0.13), transparent 34rem),
+    radial-gradient(ellipse at 96% 18%, rgba(124, 58, 237, 0.08), transparent 30rem);
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+.app-shell main.bg-slate-950 {
+  background-color: transparent !important;
+}
+
+.app-shell button,
+.app-shell a,
+.app-shell input,
+.app-shell select,
+.app-shell textarea {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.app-shell button:focus-visible,
+.app-shell a:focus-visible,
+.app-shell input:focus-visible,
+.app-shell select:focus-visible,
+.app-shell textarea:focus-visible {
+  outline: 3px solid rgba(129, 140, 248, 0.75);
+  outline-offset: 2px;
+}
+
+.app-shell button:not(:disabled) {
+  cursor: pointer;
+  transition-property: color, background-color, border-color, box-shadow, transform, filter;
+  transition-duration: 160ms;
+  transition-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.app-shell button:disabled {
+  cursor: not-allowed;
+}
+
+.app-shell button:not(:disabled):hover {
+  filter: brightness(1.06);
+}
+
+.app-shell button:not(:disabled):active {
+  transform: scale(0.98);
+}
+
+.app-shell button.bg-indigo-500:not(:disabled):hover,
+.app-shell button.bg-indigo-600:not(:disabled):hover {
+  box-shadow: 0 8px 24px rgb(79 70 229 / 24%);
+}
+
+.app-shell main {
+  animation: page-arrive 360ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.app-shell main article.group {
+  animation: card-arrive 420ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.app-shell main article.group:nth-of-type(2) { animation-delay: 45ms; }
+.app-shell main article.group:nth-of-type(3) { animation-delay: 90ms; }
+.app-shell main article.group:nth-of-type(4) { animation-delay: 135ms; }
+
+.app-shell [role="dialog"] {
+  animation: backdrop-arrive 180ms ease-out both;
+}
+
+.app-shell [role="dialog"] > :first-child {
+  animation: dialog-arrive 220ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@keyframes page-arrive {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes card-arrive {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes backdrop-arrive {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes dialog-arrive {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.app-shell[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+.app-shell[data-theme="light"] {
+  color-scheme: light;
+  background-color: #f5f3ff;
+  background-image: radial-gradient(ellipse at 12% -8%, rgba(99, 102, 241, 0.11), transparent 34rem),
+    radial-gradient(ellipse at 96% 18%, rgba(124, 58, 237, 0.06), transparent 30rem);
+}
+
+.app-shell[data-theme="light"] .bg-gradient-to-br,
+.app-shell[data-theme="light"] .bg-gradient-to-r {
+  background-image: linear-gradient(135deg, #ffffff, #eef1ff) !important;
+}
+
+.app-shell[data-theme="light"] .auth-visual {
+  background-image: linear-gradient(135deg, #211b56, #373078, #141a36) !important;
+}
+
+.app-shell[data-theme="light"] .auth-visual .text-white,
+.app-shell[data-theme="light"] .event-artwork-banner .text-white,
+.app-shell[data-theme="light"] .event-artwork-banner .bg-slate-950\/60 {
+  color: #fff !important;
+}
+
+.app-shell[data-theme="light"] .event-artwork-banner .bg-slate-950\/60 {
+  background-color: rgb(2 6 23 / 78%) !important;
+}
+
+.app-shell[data-theme="light"] .browse-hero-art {
+  opacity: 0.72 !important;
+  filter: saturate(0.88) contrast(1.04);
+}
+
+.app-shell[data-theme="light"] .bg-slate-950,
+.app-shell[data-theme="light"] [class~="bg-slate-950/95"] {
+  background-color: #f4f6fc !important;
+}
+
+.app-shell[data-theme="light"] [class~="bg-slate-950/50"],
+.app-shell[data-theme="light"] [class~="bg-slate-950/40"],
+.app-shell[data-theme="light"] [class~="bg-slate-950/30"] {
+  background-color: #eef1fa !important;
+}
+
+.app-shell[data-theme="light"] .bg-slate-900,
+.app-shell[data-theme="light"] [class~="bg-slate-900/90"],
+.app-shell[data-theme="light"] [class~="bg-slate-900/80"] {
+  background-color: #ffffff !important;
+}
+
+.app-shell[data-theme="light"] .bg-slate-800 {
+  background-color: #e8ecf5 !important;
+}
+
+.app-shell[data-theme="light"] .text-white,
+.app-shell[data-theme="light"] .text-slate-100 {
+  color: #172033 !important;
+}
+
+.app-shell[data-theme="light"] .text-slate-300 {
+  color: #46536a !important;
+}
+
+.app-shell[data-theme="light"] .text-slate-200 {
+  color: #334158 !important;
+}
+
+.app-shell[data-theme="light"] .text-slate-400 {
+  color: #657189 !important;
+}
+
+.app-shell[data-theme="light"] .text-slate-500 {
+  color: #738097 !important;
+}
+
+.app-shell[data-theme="light"] .text-indigo-100,
+.app-shell[data-theme="light"] .text-indigo-200,
+.app-shell[data-theme="light"] .text-indigo-300,
+.app-shell[data-theme="light"] .text-indigo-400 {
+  color: #4338ca !important;
+}
+
+.app-shell[data-theme="light"] .bg-indigo-500\/10,
+.app-shell[data-theme="light"] .bg-indigo-500\/15 {
+  background-color: #e9e9ff !important;
+}
+
+.app-shell[data-theme="light"] span.bg-slate-950\/75.text-white,
+.app-shell[data-theme="light"] .event-artwork-banner .text-indigo-200 {
+  color: #fff !important;
+}
+
+.app-shell[data-theme="light"] button.bg-indigo-500,
+.app-shell[data-theme="light"] button.bg-indigo-600 {
+  color: #fff !important;
+}
+
+.app-shell[data-theme="light"] .bg-indigo-500\/10 {
+  background-color: #eef0ff;
+}
+
+.app-shell[data-theme="light"] .border-slate-800,
+.app-shell[data-theme="light"] .border-slate-700,
+.app-shell[data-theme="light"] .border-slate-600 {
+  border-color: #d7deeb !important;
+}
+
+.app-shell[data-theme="light"] input:not([type="checkbox"]):not([type="radio"]),
+.app-shell[data-theme="light"] textarea,
+.app-shell[data-theme="light"] select {
+  color: #172033;
+  background-color: #fff;
+}
+
+.app-shell[data-theme="light"] input::placeholder,
+.app-shell[data-theme="light"] textarea::placeholder {
+  color: #7b879c;
+}
+
+.app-shell[data-theme="light"] header.bg-slate-950\/85 {
+  background-color: rgb(255 255 255 / 88%) !important;
+}
+
+.app-shell[data-theme="light"] article,
+.app-shell[data-theme="light"] aside,
+.app-shell[data-theme="light"] fieldset {
+  border-color: #d7deeb;
+}
+
+@media (max-width: 640px) {
+  .app-shell h1 {
+    text-wrap: balance;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+  }
 }

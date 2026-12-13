@@ -2,6 +2,16 @@ import db from '../../database/init.js';
 import { generateEventCode } from './event.validation.js';
 
 const DEFAULT_MAX_EVENT_CODE_ATTEMPTS = 5;
+const EVENT_POSTER_FIELDS = `
+  events.organiser_id,
+  poster.name AS poster_name,
+  poster.email AS poster_email,
+  poster.contact_number AS poster_contact_number,
+  poster.organisation_name AS poster_organisation_name
+`;
+const EVENT_POSTER_JOIN = `
+  LEFT JOIN users AS poster ON poster.id = events.organiser_id
+`;
 
 export class EventCodeGenerationError extends Error {
   constructor() {
@@ -51,9 +61,11 @@ export const createEvent = (
       date_time,
       organiser_id,
       ticket_price,
-      available_seats
+      available_seats,
+      image_url,
+      description
     )
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
@@ -68,7 +80,9 @@ export const createEvent = (
         event.date_time,
         organiserId,
         event.ticket_price,
-        event.available_seats
+        event.available_seats,
+        event.image_url ?? null,
+        event.description?.trim() || null
       );
     } catch (error) {
       if (isEventCodeUniqueViolation(error)) {
@@ -80,19 +94,22 @@ export const createEvent = (
 
     return db.prepare(`
       SELECT
-        id,
-        event_code,
-        name,
-        venue,
-        category,
-        date_time,
-        organiser_id,
-        ticket_price,
-        available_seats,
-        created_at,
-        updated_at
+        events.id,
+        events.event_code,
+        events.name,
+        events.venue,
+        events.category,
+        events.date_time,
+        ${EVENT_POSTER_FIELDS},
+        events.ticket_price,
+        events.available_seats,
+        events.image_url,
+        events.description,
+        events.created_at,
+        events.updated_at
       FROM events
-      WHERE id = ?
+      ${EVENT_POSTER_JOIN}
+      WHERE events.id = ?
     `).get(result.lastInsertRowid);
   }
 
@@ -102,126 +119,146 @@ export const createEvent = (
 export const getUpcomingEvents = () => {
   return db.prepare(`
     SELECT
-      id,
-      event_code,
-      name,
-      venue,
-      category,
-      date_time,
-      ticket_price,
-      available_seats
+      events.id,
+      events.event_code,
+      events.name,
+      events.venue,
+      events.category,
+      events.date_time,
+      ${EVENT_POSTER_FIELDS},
+      events.ticket_price,
+      events.available_seats,
+      events.image_url,
+      events.description
     FROM events
-    WHERE julianday(date_time) > julianday(?)
-    ORDER BY julianday(date_time) ASC
+    ${EVENT_POSTER_JOIN}
+    WHERE events.moderation_status = 'published' AND julianday(events.date_time) > julianday(?)
+    ORDER BY julianday(events.date_time) ASC
   `).all(new Date().toISOString());
 };
 
 export const getAllEvents = () => {
   return db.prepare(`
     SELECT
-      id,
-      event_code,
-      name,
-      venue,
-      category,
-      date_time,
-      organiser_id,
-      ticket_price,
-      available_seats
+      events.id,
+      events.event_code,
+      events.name,
+      events.venue,
+      events.category,
+      events.date_time,
+      ${EVENT_POSTER_FIELDS},
+      events.ticket_price,
+      events.available_seats,
+      events.image_url,
+      events.description,
+      events.moderation_status
     FROM events
-    ORDER BY julianday(date_time) ASC
+    ${EVENT_POSTER_JOIN}
+    ORDER BY julianday(events.date_time) ASC
   `).all();
 };
 
 export const getOrganiserEvents = (organiserId) => {
   return db.prepare(`
     SELECT
-      id,
-      event_code,
-      name,
-      venue,
-      category,
-      date_time,
-      ticket_price,
-      available_seats,
-      organiser_id
+      events.id,
+      events.event_code,
+      events.name,
+      events.venue,
+      events.category,
+      events.date_time,
+      ${EVENT_POSTER_FIELDS},
+      events.ticket_price,
+      events.available_seats,
+      events.image_url,
+      events.description,
+      events.moderation_status
     FROM events
-    WHERE organiser_id = ?
-    ORDER BY julianday(date_time) ASC
+    ${EVENT_POSTER_JOIN}
+    WHERE events.organiser_id = ?
+    ORDER BY julianday(events.date_time) ASC
   `).all(organiserId);
 };
 
 export const searchEvents = (filters) => {
-  const conditions = ['julianday(date_time) > julianday(?)'];
+  const conditions = ["events.moderation_status = 'published'", 'julianday(events.date_time) > julianday(?)'];
   const parameters = [new Date().toISOString()];
 
   if (filters.name) {
-    conditions.push("LOWER(name) LIKE LOWER(?) ESCAPE '\\'");
+    conditions.push("LOWER(events.name) LIKE LOWER(?) ESCAPE '\\'");
     parameters.push(`%${filters.name}%`);
   }
 
   if (filters.venue) {
-    conditions.push("LOWER(venue) LIKE LOWER(?) ESCAPE '\\'");
+    conditions.push("LOWER(events.venue) LIKE LOWER(?) ESCAPE '\\'");
     parameters.push(`%${filters.venue}%`);
   }
 
   if (filters.category) {
-    conditions.push("LOWER(category) LIKE LOWER(?) ESCAPE '\\'");
+    conditions.push("LOWER(events.category) LIKE LOWER(?) ESCAPE '\\'");
     parameters.push(`%${filters.category}%`);
   }
 
   if (filters.dateFrom) {
-    conditions.push('julianday(date_time) >= julianday(?)');
+    conditions.push('julianday(events.date_time) >= julianday(?)');
     parameters.push(filters.dateFrom);
   }
 
   if (filters.dateTo) {
-    conditions.push('julianday(date_time) < julianday(?)');
+    conditions.push('julianday(events.date_time) < julianday(?)');
     const nextDay = new Date(`${filters.dateTo}T00:00:00Z`);
     nextDay.setUTCDate(nextDay.getUTCDate() + 1);
     parameters.push(nextDay.toISOString());
   }
 
   if (filters.minPrice !== undefined) {
-    conditions.push('ticket_price >= ?');
+    conditions.push('events.ticket_price >= ?');
     parameters.push(filters.minPrice);
   }
 
   if (filters.maxPrice !== undefined) {
-    conditions.push('ticket_price <= ?');
+    conditions.push('events.ticket_price <= ?');
     parameters.push(filters.maxPrice);
   }
 
   return db.prepare(`
     SELECT
-      id,
-      event_code,
-      name,
-      venue,
-      category,
-      date_time,
-      ticket_price,
-      available_seats
+      events.id,
+      events.event_code,
+      events.name,
+      events.venue,
+      events.category,
+      events.date_time,
+      ${EVENT_POSTER_FIELDS},
+      events.ticket_price,
+      events.available_seats,
+      events.image_url,
+      events.description
     FROM events
+    ${EVENT_POSTER_JOIN}
     WHERE ${conditions.join(' AND ')}
-    ORDER BY julianday(date_time) ASC
+    ORDER BY julianday(events.date_time) ASC
   `).all(...parameters);
 };
 
 export const getEventById = (id) => {
   return db.prepare(`
     SELECT
-      id,
-      event_code,
-      name,
-      venue,
-      category,
-      date_time,
-      organiser_id,
-      ticket_price,
-      available_seats
+      events.id,
+      events.event_code,
+      events.name,
+      events.venue,
+      events.category,
+      events.date_time,
+      ${EVENT_POSTER_FIELDS},
+      events.ticket_price,
+      events.available_seats,
+      events.image_url,
+      events.description,
+      events.moderation_status
     FROM events
-    WHERE id = ?
+    ${EVENT_POSTER_JOIN}
+    WHERE events.id = ?
   `).get(id);
 };
 
@@ -261,6 +298,8 @@ export const updateEvent = (
         date_time = ?,
         ticket_price = ?,
         available_seats = ?,
+        image_url = CASE WHEN ? = 1 THEN ? ELSE image_url END,
+        description = CASE WHEN ? = 1 THEN ? ELSE description END,
         updated_at = CURRENT_TIMESTAMP
       WHERE id = ?
     `).run(
@@ -270,6 +309,10 @@ export const updateEvent = (
       event.date_time,
       event.ticket_price,
       event.available_seats,
+      Object.prototype.hasOwnProperty.call(event, 'image_url') ? 1 : 0,
+      event.image_url ?? null,
+      Object.prototype.hasOwnProperty.call(event, 'description') ? 1 : 0,
+      event.description?.trim() || null,
       id
     );
 

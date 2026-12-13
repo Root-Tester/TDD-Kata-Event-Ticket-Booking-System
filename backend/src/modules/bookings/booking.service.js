@@ -14,13 +14,16 @@ export const createBooking = async (userId, eventId, quantity) => {
 
   const createBookingTransaction = db.transaction(() => {
     const event = db.prepare(`
-      SELECT date_time, ticket_price, available_seats
+      SELECT date_time, ticket_price, available_seats, moderation_status
       FROM events
       WHERE id = ?
     `).get(eventId);
 
     if (!event) {
       throw createBookingError('EVENT_NOT_FOUND', 'Event was not found');
+    }
+    if (event.moderation_status !== 'published') {
+      throw createBookingError('EVENT_NOT_FOUND', 'Event is not available for booking');
     }
 
     const eventTimestamp = Date.parse(event.date_time);

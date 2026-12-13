@@ -20,12 +20,17 @@ const adminUser = {
   id: 99,
   name: 'Admin User',
   email: 'admin@example.com',
-  role: 'admin',
+  role: 'platform_admin',
   created_at: '2026-12-12T10:00:00.000Z',
 };
 
 const futureEvent = {
   id: 1,
+  organiser_id: adminUser.id,
+  poster_name: adminUser.name,
+  poster_email: adminUser.email,
+  poster_contact_number: '+1-555-0100',
+  poster_organisation_name: 'EventSphere Live',
   event_code: 'EVT-FUTURE123',
   name: 'Future Conference',
   venue: 'Main Hall',
@@ -37,6 +42,11 @@ const futureEvent = {
 
 const pastEvent = {
   id: 2,
+  organiser_id: adminUser.id,
+  poster_name: adminUser.name,
+  poster_email: adminUser.email,
+  poster_contact_number: '+1-555-0100',
+  poster_organisation_name: 'EventSphere Live',
   event_code: 'EVT-PAST000123',
   name: 'Past Concert',
   venue: 'Old Theatre',
@@ -83,6 +93,10 @@ describe('Administrator frontend flows', () => {
     expect(await screen.findByRole('heading', { name: 'Admin dashboard' })).toBeInTheDocument();
     expect(await screen.findByText('Future Conference')).toBeInTheDocument();
     expect(await screen.findByText('Past Concert')).toBeInTheDocument();
+    const futureCard = screen.getByText('Future Conference').closest('article');
+    expect(within(futureCard).getByText(/Posted by Admin User/)).toBeInTheDocument();
+    expect(within(futureCard).getByRole('link', { name: 'admin@example.com' })).toHaveAttribute('href', 'mailto:admin@example.com');
+    expect(within(futureCard).getByRole('link', { name: '+1-555-0100' })).toHaveAttribute('href', 'tel:+1-555-0100');
     expect(screen.getByText('Total events').parentElement).toHaveTextContent('2');
     expect(screen.getByText('Upcoming events').parentElement).toHaveTextContent('1');
     expect(screen.getByText('Past events').parentElement).toHaveTextContent('1');
@@ -102,6 +116,10 @@ describe('Administrator frontend flows', () => {
           const payload = JSON.parse(options.body);
           expect(payload).not.toHaveProperty('event_code');
           expect(payload.name).toBe('Created Conference');
+          expect(payload.category).toBe('Technology');
+          expect(payload.image_url).toBe('/images/eventsphere/conference_category_icon.png');
+          expect(payload.ticket_price).toBe(50000);
+          expect(payload.description).toContain('hands-on sessions');
           return jsonResponse(201, {
             success: true,
             event: {
@@ -120,6 +138,8 @@ describe('Administrator frontend flows', () => {
 
     render(<App />);
     await screen.findByRole('heading', { name: 'Admin dashboard' });
+    expect(screen.getByLabelText('Event date')).toHaveValue('');
+    expect(screen.getByLabelText('Start time')).toHaveValue('');
 
     fireEvent.change(screen.getByLabelText('Name'), {
       target: { value: 'Created Conference' },
@@ -127,14 +147,25 @@ describe('Administrator frontend flows', () => {
     fireEvent.change(screen.getByLabelText('Venue'), {
       target: { value: 'New Hall' },
     });
+    fireEvent.change(screen.getByLabelText(/About this event/i), {
+      target: { value: 'Join us for hands-on sessions and expert talks.' },
+    });
+    fireEvent.change(screen.getByLabelText('Category'), {
+      target: { value: 'Other' },
+    });
+    expect(screen.queryByLabelText('Custom event category')).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Category'), {
       target: { value: 'Technology' },
     });
-    fireEvent.change(screen.getByLabelText('Date and time'), {
-      target: { value: '2027-06-20T18:00' },
+    fireEvent.click(screen.getByRole('button', { name: /conference/i }));
+    fireEvent.change(screen.getByLabelText('Event date'), {
+      target: { value: '2027-06-20' },
     });
-    fireEvent.change(screen.getByLabelText('Ticket price (paise)'), {
-      target: { value: '50000' },
+    fireEvent.change(screen.getByLabelText('Start time'), {
+      target: { value: '18:00' },
+    });
+    fireEvent.change(screen.getByLabelText('Price per ticket (₹)'), {
+      target: { value: '500' },
     });
     fireEvent.change(screen.getByLabelText('Available seats'), {
       target: { value: '100' },
@@ -183,6 +214,36 @@ describe('Administrator frontend flows', () => {
     expect(
       await screen.findByText('Event updated successfully')
     ).toBeInTheDocument();
+  });
+
+  it('does not offer edit or add-seats controls for events posted by someone else', async () => {
+    const otherPersonEvent = {
+      ...futureEvent,
+      organiser_id: 42,
+      poster_name: 'Another Organiser',
+      poster_email: 'organiser@example.com',
+    };
+    vi.stubGlobal('fetch', vi.fn(async (url) => {
+      if (url === '/api/auth/refresh') {
+        return jsonResponse(200, {
+          success: true,
+          token: 'admin-token',
+          user: adminUser,
+        });
+      }
+      if (url === '/api/events/') {
+        return jsonResponse(200, { success: true, events: [otherPersonEvent] });
+      }
+      return jsonResponse(404, { success: false });
+    }));
+    window.history.pushState({}, '', '/admin');
+
+    render(<App />);
+    const eventCard = (await screen.findByText('Future Conference')).closest('article');
+
+    expect(within(eventCard).getByText(/Posted by Another Organiser/)).toBeInTheDocument();
+    expect(within(eventCard).queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
+    expect(within(eventCard).queryByRole('button', { name: 'Add seats' })).not.toBeInTheDocument();
   });
 
   it('does not allow editing or adding seats to a started event', async () => {
@@ -311,13 +372,14 @@ describe('Administrator frontend flows', () => {
     expect(await screen.findByText('No events have been created.')).toBeInTheDocument();
   });
 
-  it('shows an admin event-list error state', async () => {
+  it('routes operational admins to the read-only operations dashboard', async () => {
+    const operationalAdmin = { ...adminUser, role: 'admin' };
     vi.stubGlobal('fetch', vi.fn(async (url) => {
       if (url === '/api/auth/refresh') {
         return jsonResponse(200, {
           success: true,
           token: 'admin-token',
-          user: adminUser,
+          user: operationalAdmin,
         });
       }
       if (url === '/api/events/') {
@@ -328,6 +390,6 @@ describe('Administrator frontend flows', () => {
     window.history.pushState({}, '', '/admin');
 
     render(<App />);
-    expect(await screen.findByText('Internal server error')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Operational dashboard' })).toBeInTheDocument();
   });
 });

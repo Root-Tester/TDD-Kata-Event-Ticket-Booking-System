@@ -289,7 +289,7 @@ describe('Frontend authentication lifecycle', () => {
     );
 
     expect(
-      await screen.findByRole('heading', { name: 'Admin dashboard' })
+      await screen.findByRole('heading', { name: 'Operational dashboard' })
     ).toBeInTheDocument();
 
     window.history.pushState({}, '', '/dashboard');

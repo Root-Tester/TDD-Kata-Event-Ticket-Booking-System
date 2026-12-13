@@ -129,6 +129,13 @@ describe('POST /api/auth/refresh', () => {
       name: user.name,
       email: user.email,
       role: user.role,
+      contact_number: user.contact_number,
+      organisation_name: user.organisation_name,
+      organisation_description: user.organisation_description,
+      organisation_location: user.organisation_location,
+      organisation_website: user.organisation_website,
+      administrative_designation: user.administrative_designation,
+      profile_image: user.profile_image,
       created_at: user.created_at,
     });
     assert.equal(refreshRes.body.refreshToken, undefined);
@@ -402,6 +409,13 @@ describe('GET /api/auth/me', () => {
       name: user.name,
       email: user.email,
       role: user.role,
+      contact_number: user.contact_number,
+      organisation_name: user.organisation_name,
+      organisation_description: user.organisation_description,
+      organisation_location: user.organisation_location,
+      organisation_website: user.organisation_website,
+      administrative_designation: user.administrative_designation,
+      profile_image: user.profile_image,
       created_at: user.created_at,
     });
     assert.equal(meRes.body.user.password, undefined);

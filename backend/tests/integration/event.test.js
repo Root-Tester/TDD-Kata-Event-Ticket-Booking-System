@@ -43,22 +43,24 @@ const readStoredEvent = (id) =>
 const insertStartedEvent = () =>
   db.prepare(`
     INSERT INTO events (
-      event_code, name, venue, category,
-      date_time, ticket_price, available_seats
+      event_code, name, venue, category, date_time,
+      organiser_id, ticket_price, available_seats
     )
-    VALUES (?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     'EVT-5STARTED22',
     'Started Event',
     'Old Hall',
     'Technology',
     new Date(Date.now() - 3600000).toISOString(),
+    adminId,
     50000,
     100
   ).lastInsertRowid;
 
 let adminToken;
 let customerToken;
+let adminId;
 
 beforeEach(() => {
   db.prepare('DELETE FROM bookings').run();
@@ -66,26 +68,33 @@ beforeEach(() => {
   db.prepare('DELETE FROM users').run();
 
   const insertUser = db.prepare(`
-    INSERT INTO users (name, email, password_hash, role)
-    VALUES (?, ?, ?, ?)
+    INSERT INTO users (
+      name, email, password_hash, role, contact_number, organisation_name
+    )
+    VALUES (?, ?, ?, ?, ?, ?)
   `);
 
   const admin = insertUser.run(
     'Admin',
     'admin@example.com',
     'test-password-hash',
-    'admin'
+    'platform_admin',
+    '+1-555-0100',
+    'Admin Events'
   );
+  adminId = Number(admin.lastInsertRowid);
 
   const customer = insertUser.run(
     'Customer',
     'customer@example.com',
     'test-password-hash',
-    'customer'
+    'customer',
+    null,
+    null
   );
 
   adminToken = jwt.sign(
-    { id: admin.lastInsertRowid, role: 'admin' },
+    { id: admin.lastInsertRowid, role: 'platform_admin' },
     JWT_SECRET,
     { expiresIn: '1h' }
   );
@@ -110,6 +119,150 @@ test('admin should create an event successfully with a generated event code', as
   assert.equal(response.status, 201);
   assert.equal(response.body.success, true);
   assert.equal(validateEventCode(response.body.event.event_code), true);
+  assert.equal(response.body.event.organiser_id, adminId);
+  assert.equal(response.body.event.poster_name, 'Admin');
+  assert.equal(response.body.event.poster_email, 'admin@example.com');
+  assert.equal(response.body.event.poster_contact_number, '+1-555-0100');
+  assert.equal(response.body.event.poster_organisation_name, 'Admin Events');
+});
+
+test('event poster contact details are included in public list, search, and detail responses', async () => {
+  const created = await createStoredEvent();
+
+  const [listResponse, searchResponse, detailResponse] = await Promise.all([
+    request(app).get('/api/events/'),
+    request(app).get('/api/events/search?name=Technology'),
+    request(app).get(`/api/events/${created.id}`),
+  ]);
+
+  for (const response of [listResponse, searchResponse]) {
+    assert.equal(response.status, 200);
+    const listedEvent = response.body.events.find((event) => event.id === created.id);
+    assert.ok(listedEvent);
+    assert.equal(listedEvent.poster_name, 'Admin');
+    assert.equal(listedEvent.poster_email, 'admin@example.com');
+    assert.equal(listedEvent.poster_contact_number, '+1-555-0100');
+    assert.equal(listedEvent.poster_organisation_name, 'Admin Events');
+  }
+
+  assert.equal(detailResponse.status, 200);
+  assert.equal(detailResponse.body.event.poster_name, 'Admin');
+  assert.equal(detailResponse.body.event.poster_email, 'admin@example.com');
+  assert.equal(detailResponse.body.event.poster_contact_number, '+1-555-0100');
+  assert.equal(detailResponse.body.event.poster_organisation_name, 'Admin Events');
+});
+
+test('platform analytics counts published events without a SQL quoting error', async () => {
+  await createStoredEvent();
+
+  const response = await request(app)
+    .get('/api/platform/analytics')
+    .set('Authorization', `Bearer ${adminToken}`);
+
+  assert.equal(response.status, 200);
+  assert.equal(response.body.events.total, 1);
+  assert.equal(response.body.events.published, 1);
+  assert.equal(response.body.bookings.total, 0);
+  assert.equal(response.body.bookings.tickets, 0);
+});
+
+test('event artwork accepts a built-in template or small uploaded image and persists it', async () => {
+  const template = '/images/eventsphere/music_category_icon.png';
+  const uploaded = 'data:image/png;base64,aGVsbG8=';
+  const templateResponse = await request(app)
+    .post('/api/events')
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ ...validEvent(), image_url: template, description: 'A welcoming event for music fans.' });
+  assert.equal(templateResponse.status, 201);
+  assert.equal(templateResponse.body.event.image_url, template);
+  assert.equal(templateResponse.body.event.description, 'A welcoming event for music fans.');
+  const details = await request(app).get(`/api/events/${templateResponse.body.event.id}`);
+  assert.equal(details.body.event.description, 'A welcoming event for music fans.');
+  assert.equal(db.prepare('SELECT image_url FROM events WHERE id = ?').get(templateResponse.body.event.id).image_url, template);
+
+  const uploadResponse = await request(app)
+    .post('/api/events')
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ ...validEvent(), name: 'Uploaded Artwork Event', image_url: uploaded });
+  assert.equal(uploadResponse.status, 201);
+  assert.equal(uploadResponse.body.event.image_url, uploaded);
+});
+
+test('event artwork rejects unapproved paths and unsupported image data', async () => {
+  for (const image_url of ['/uploads/arbitrary.svg', 'data:image/svg+xml;base64,PHN2Zz4=']) {
+    const response = await request(app)
+      .post('/api/events')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ ...validEvent(), image_url });
+    assert.equal(response.status, 400);
+  }
+});
+
+test('public operational admins can view events but cannot create them', async () => {
+  const insert = db.prepare(`
+    INSERT INTO users (name, email, password_hash, role)
+    VALUES (?, ?, ?, 'admin')
+  `).run('Operational Admin', 'ops@example.com', 'test-password-hash');
+  const token = jwt.sign({ id: insert.lastInsertRowid, role: 'admin' }, JWT_SECRET, { expiresIn: '1h' });
+
+  const listing = await request(app)
+    .get('/api/events/')
+    .set('Authorization', `Bearer ${token}`);
+  assert.equal(listing.status, 200);
+
+  const create = await request(app)
+    .post('/api/events/')
+    .set('Authorization', `Bearer ${token}`)
+    .send(validEvent());
+  assert.equal(create.status, 403);
+});
+
+test('operational admins can inspect moderation queues but cannot change reports or event status', async () => {
+  const insert = db.prepare(`
+    INSERT INTO users (name, email, password_hash, role)
+    VALUES (?, ?, ?, 'admin')
+  `).run('Operational Admin', 'ops-moderation@example.com', 'test-password-hash');
+  const token = jwt.sign({ id: insert.lastInsertRowid, role: 'admin' }, JWT_SECRET, { expiresIn: '1h' });
+  const event = await createStoredEvent();
+  const reportId = db.prepare(`INSERT INTO event_reports(event_id,reporter_id,reason) VALUES(?,?,?)`)
+    .run(event.id, insert.lastInsertRowid, 'Needs review').lastInsertRowid;
+
+  assert.equal((await request(app).get('/api/platform/ops/reports').set('Authorization', `Bearer ${token}`)).status, 200);
+  assert.equal((await request(app).put(`/api/platform/ops/reports/${reportId}`).set('Authorization', `Bearer ${token}`).send({ status: 'reviewed' })).status, 403);
+  assert.equal((await request(app).put(`/api/platform/ops/events/${event.id}/status`).set('Authorization', `Bearer ${token}`).send({ status: 'suspended' })).status, 403);
+  assert.equal(db.prepare('SELECT status FROM event_reports WHERE id=?').get(reportId).status, 'open');
+  assert.equal(db.prepare('SELECT moderation_status FROM events WHERE id=?').get(event.id).moderation_status, 'published');
+});
+
+test('organiser event ownership comes from authentication and blocks cross-organiser access', async () => {
+  const insert = db.prepare(`
+    INSERT INTO users (name,email,password_hash,role,contact_number,organisation_name)
+    VALUES (?,?,?,'organiser',?,?)
+  `);
+  const owner = insert.run('Owner','owner@example.com','test-password-hash','+1-555-0101','Owner Events');
+  const other = insert.run('Other','other@example.com','test-password-hash','+1-555-0102','Other Events');
+  const ownerToken = jwt.sign({ id: owner.lastInsertRowid, role:'organiser' }, JWT_SECRET, { expiresIn:'1h' });
+  const otherToken = jwt.sign({ id: other.lastInsertRowid, role:'organiser' }, JWT_SECRET, { expiresIn:'1h' });
+  const created = await request(app).post('/api/events/').set('Authorization',`Bearer ${ownerToken}`).send(validEvent());
+  assert.equal(created.status,201);
+  assert.equal(created.body.event.organiser_id,owner.lastInsertRowid);
+  assert.equal(created.body.event.poster_name, 'Owner');
+  assert.equal(created.body.event.poster_email, 'owner@example.com');
+  assert.equal(created.body.event.poster_contact_number, '+1-555-0101');
+  assert.equal(created.body.event.poster_organisation_name, 'Owner Events');
+  const eventId = created.body.event.id;
+  const edit = await request(app).put(`/api/events/${eventId}`).set('Authorization',`Bearer ${otherToken}`).send(validEvent());
+  assert.equal(edit.status,403);
+  const adminEdit = await request(app).put(`/api/events/${eventId}`).set('Authorization',`Bearer ${adminToken}`).send(validEvent());
+  assert.equal(adminEdit.status,403);
+  const adminAddSeats = await request(app).post(`/api/events/${eventId}/add-seats`).set('Authorization',`Bearer ${adminToken}`).send({ seats_to_add: 10 });
+  assert.equal(adminAddSeats.status,403);
+  assert.equal(db.prepare('SELECT name, available_seats FROM events WHERE id = ?').get(eventId).name, validEvent().name);
+  assert.equal(db.prepare('SELECT available_seats FROM events WHERE id = ?').get(eventId).available_seats, validEvent().available_seats);
+  const bookings = await request(app).get(`/api/events/${eventId}/bookings`).set('Authorization',`Bearer ${otherToken}`);
+  assert.equal(bookings.status,403);
+  const remove = await request(app).delete(`/api/events/${eventId}`).set('Authorization',`Bearer ${otherToken}`);
+  assert.equal(remove.status,403);
 });
 
 test('should persist the created event and generated event code in the database', async () => {
@@ -1216,7 +1369,7 @@ test('should prevent an administrator from deleting an event with a booking', as
 });
 
 describe('POST /api/events/:id/add-seats', () => {
-  test('should allow an admin to add seats and return the updated event', async () => {
+  test('should allow the event poster to add seats and return the updated event', async () => {
     const createResponse = await request(app)
       .post('/api/events')
       .set('Authorization', `Bearer ${adminToken}`)
@@ -1599,7 +1752,7 @@ test('should return distinct generated codes for several events created through 
 
 // Event update: success, immutability and started-event restriction
 
-test('admin update should persist every editable field and keep the event code', async () => {
+test('event poster can update every editable field and keeps the event code', async () => {
   const created = await createStoredEvent();
   const changes = {
     name: 'Renamed Conference',

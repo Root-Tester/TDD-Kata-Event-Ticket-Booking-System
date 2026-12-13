@@ -1,16 +1,33 @@
-# React + Vite
+# EventSphere frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+The frontend is a React 19 single-page application served locally by Vite. It contains the public event discovery and booking experience, account/profile screens, and role-based organiser and administration dashboards. Tailwind CSS provides styling. Vitest and React Testing Library cover UI behavior.
 
-Currently, two official plugins are available:
+## Requirements
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- Node.js 20 or newer
+- npm
+- The backend running at `http://localhost:4000` for API-backed features
 
-## React Compiler
+## Install and run
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Open PowerShell at the repository root and run:
 
-## Expanding the ESLint configuration
+```powershell
+cd frontend
+npm install
+npm run dev
+```
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+Open the local URL printed by Vite (normally `http://localhost:5173`). The Vite development server forwards `/api` requests to `http://localhost:4000`; start the backend separately using the [root setup guide](../README.md#run-locally).
+
+## Checks
+
+Run from `frontend/`:
+
+```powershell
+npm test
+npm run lint
+npm run build
+```
+
+`npm test` runs Vitest once. Use `npm run test:watch` for an interactive watch session. `npm run build` writes the production bundle to `dist/`; `npm run preview` serves that build locally.

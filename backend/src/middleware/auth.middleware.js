@@ -47,6 +47,7 @@ export const authenticate = (req, res, next) => {
       organisation_website,
       administrative_designation,
       profile_image,
+      admin_approved,
       created_at
     FROM users
     WHERE id = ?
@@ -56,7 +57,12 @@ export const authenticate = (req, res, next) => {
     return sendUnauthorized(res);
   }
 
-  req.user = user;
+  if (user.role === 'admin' && user.admin_approved !== 1) {
+    return res.status(403).json({ success: false, message: 'Operational Admin approval is required' });
+  }
+
+  const { admin_approved: _adminApproved, ...safeUser } = user;
+  req.user = safeUser;
   return next();
 };
 
@@ -94,13 +100,15 @@ export const optionallyAuthenticate = (req, res, next) => {
         organisation_website,
         administrative_designation,
         profile_image,
+        admin_approved,
         created_at
       FROM users
       WHERE id = ?
     `).get(payload.id);
 
     if (user) {
-      req.user = user;
+      const { admin_approved: _adminApproved, ...safeUser } = user;
+      req.user = safeUser;
     }
   } catch {
     // Public listings remain public when an optional token is invalid.
@@ -167,7 +175,9 @@ export const requireEventManager = (req, res, next) => {
   if (!req.user) {
     return sendUnauthorized(res);
   }
-  if (!['admin', 'platform_admin', 'organiser'].includes(req.user.role)) {
+  // Public operational admins are view-only. Event mutations remain available
+  // to organisers (with ownership checks) and the seeded platform admin.
+  if (!['platform_admin', 'organiser'].includes(req.user.role)) {
     return res.status(403).json({
       success: false,
       message: 'Forbidden',

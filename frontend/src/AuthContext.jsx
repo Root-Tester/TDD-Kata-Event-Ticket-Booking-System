@@ -90,6 +90,7 @@ export function AuthProvider({ children }) {
     setSession(token, userData);
     setIsRestoring(false);
   }, [setSession]);
+  const updateUser = useCallback((userData) => setUser(userData), []);
 
   const logout = useCallback(async () => {
     sessionGenerationRef.current += 1;
@@ -133,6 +134,7 @@ export function AuthProvider({ children }) {
     isAuthenticated: Boolean(accessToken && user),
     isRestoring,
     login,
+    updateUser,
     logout,
     refreshSession,
     authorizedRequest,
@@ -141,6 +143,7 @@ export function AuthProvider({ children }) {
     user,
     isRestoring,
     login,
+    updateUser,
     logout,
     refreshSession,
     authorizedRequest,

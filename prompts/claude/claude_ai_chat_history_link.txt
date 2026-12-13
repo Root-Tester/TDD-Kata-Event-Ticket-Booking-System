@@ -1,0 +1,2 @@
+chat_1_link = "https://claude.ai/share/f0188bc3-532b-4ed0-8b21-4e6771c4a09a"
+chat_1_link = "https://claude.ai/share/7eef8bc8-8924-4a92-b983-3d1232b7175b"

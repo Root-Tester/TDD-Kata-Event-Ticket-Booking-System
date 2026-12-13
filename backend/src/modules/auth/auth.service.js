@@ -27,6 +27,13 @@ export class DuplicateEmailError extends Error {
   }
 }
 
+export class PendingAdminApprovalError extends Error {
+  constructor() {
+    super('Your operational Admin account is awaiting Platform Admin approval.');
+    this.name = 'PendingAdminApprovalError';
+  }
+}
+
 export class InvalidRefreshSessionError extends Error {
   constructor(message = 'Invalid or expired refresh session') {
     super(message);
@@ -73,6 +80,7 @@ export const registerUser = async (registration) => {
     registration.role ??
     'customer';
   const passwordHash = await hashPassword(password);
+  const adminApproved = role === 'admin' ? 0 : 1;
 
   try {
     const result = db.prepare(`
@@ -86,9 +94,10 @@ export const registerUser = async (registration) => {
         organisation_description,
         organisation_location,
         organisation_website,
-        administrative_designation
+        administrative_designation,
+        admin_approved
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       name,
       email,
@@ -107,7 +116,8 @@ export const registerUser = async (registration) => {
         null,
       registration.administrativeDesignation ??
         registration.administrative_designation ??
-        null
+        null,
+      adminApproved
     );
 
     return getPublicProfile(result.lastInsertRowid);
@@ -122,7 +132,7 @@ export const registerUser = async (registration) => {
 
 export const loginUser = async ({ email, password }) => {
   const user = db.prepare(`
-    SELECT id, name, email, password_hash, role, created_at
+    SELECT id, name, email, password_hash, role, admin_approved, created_at
     FROM users
     WHERE email = ?
   `).get(email);
@@ -138,6 +148,10 @@ export const loginUser = async ({ email, password }) => {
 
   if (!passwordMatches) {
     return null;
+  }
+
+  if (user.role === 'admin' && user.admin_approved !== 1) {
+    throw new PendingAdminApprovalError();
   }
 
   const token = signAuthToken(user);
@@ -164,7 +178,7 @@ export const refreshAuthSession = async (refreshToken) => {
   }
 
   const user = db.prepare(`
-    SELECT id, name, email, role, created_at
+    SELECT id, name, email, role, admin_approved, created_at
     FROM users
     WHERE id = ?
   `).get(rotatedSession.userId);
@@ -172,6 +186,11 @@ export const refreshAuthSession = async (refreshToken) => {
   if (!user) {
     await revokeRefreshTokenSession(rotatedSession.refreshToken);
     throw new InvalidRefreshSessionError('User session is no longer valid');
+  }
+
+  if (user.role === 'admin' && user.admin_approved !== 1) {
+    await revokeRefreshTokenSession(rotatedSession.refreshToken);
+    throw new InvalidRefreshSessionError('Operational Admin approval is required');
   }
 
   const token = signAuthToken(user);

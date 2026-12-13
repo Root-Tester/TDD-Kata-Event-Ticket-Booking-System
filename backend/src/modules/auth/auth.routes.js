@@ -12,6 +12,7 @@ import {
 } from './auth.validation.js';
 import {
   DuplicateEmailError,
+  PendingAdminApprovalError,
   InvalidRefreshSessionError,
   registerUser,
   loginUser,
@@ -222,6 +223,9 @@ router.post('/login', loginRateLimiter, async (req, res) => {
       user: loginResult.user,
     });
   } catch (error) {
+    if (error instanceof PendingAdminApprovalError) {
+      return res.status(403).json({ success: false, message: error.message });
+    }
     console.error('User login failed:', error);
 
     return res.status(500).json({

@@ -27,7 +27,8 @@ export const createUsersTable = (db) => {
 
     if (missingProfileColumns.length > 0 || missingFourRoles) {
       migrateUsersTable(db);
-      return;
+    } else if (!names.has('admin_approved')) {
+      db.exec("ALTER TABLE users ADD COLUMN admin_approved INTEGER NOT NULL DEFAULT 1 CHECK (admin_approved IN (0, 1))");
     }
   }
 
@@ -46,6 +47,7 @@ export const createUsersTable = (db) => {
       organisation_website TEXT,
       administrative_designation TEXT,
       profile_image TEXT,
+      admin_approved INTEGER NOT NULL DEFAULT 1 CHECK (admin_approved IN (0, 1)),
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
   `);
@@ -72,6 +74,7 @@ export const migrateUsersTable = (db) => {
     'organisation_website',
     'administrative_designation',
     'profile_image',
+    'admin_approved',
   ].filter((name) => names.has(name));
   const legacyUsers = db.prepare(`
     SELECT
@@ -122,6 +125,7 @@ export const migrateUsersTable = (db) => {
         organisation_website TEXT,
         administrative_designation TEXT,
         profile_image TEXT,
+      admin_approved INTEGER NOT NULL DEFAULT 1 CHECK (admin_approved IN (0, 1)),
         created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
       );
 
@@ -164,9 +168,9 @@ export const migrateUsersTable = (db) => {
         contact_number, organisation_name,
         organisation_description, organisation_location,
         organisation_website, administrative_designation,
-        profile_image, created_at
+        profile_image, admin_approved, created_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     for (const user of legacyUsers) {
@@ -192,6 +196,7 @@ export const migrateUsersTable = (db) => {
         names.has('organisation_website') ? user.organisation_website : null,
         names.has('administrative_designation') ? user.administrative_designation : null,
         names.has('profile_image') ? user.profile_image : null,
+        names.has('admin_approved') ? user.admin_approved : 1,
         user.created_at
       );
     }
@@ -299,6 +304,37 @@ export const createEventsTable = (db) => {
         REFERENCES users(id) ON DELETE RESTRICT
     `);
   }
+  if (!names.has('moderation_status')) {
+    db.exec("ALTER TABLE events ADD COLUMN moderation_status TEXT NOT NULL DEFAULT 'published'");
+  }
+  if (!names.has('image_url')) {
+    db.exec('ALTER TABLE events ADD COLUMN image_url TEXT');
+  }
+  if (!names.has('description')) {
+    db.exec('ALTER TABLE events ADD COLUMN description TEXT');
+  }
+};
+
+export const createModerationTables = (db) => {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS event_reports (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+      reporter_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      reason TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','reviewed','dismissed')),
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE TABLE IF NOT EXISTS audit_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      actor_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      action TEXT NOT NULL,
+      entity_type TEXT NOT NULL,
+      entity_id INTEGER,
+      details TEXT,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+  `);
 };
 
 export const createBookingsTable = (db) => {

@@ -41,6 +41,29 @@ const eventFields = [
   'ticket_price',
   'available_seats',
 ];
+const EVENT_TEMPLATE_IMAGES = new Set([
+  '/images/eventsphere/music_category_icon.png',
+  '/images/eventsphere/conference_category_icon.png',
+  '/images/eventsphere/workshop_category_icon.png',
+  '/images/eventsphere/theatre_category_icon.png',
+  '/images/eventsphere/sports_category_icon.png',
+  '/images/eventsphere/festival_category_icon.png',
+  '/images/eventsphere/eventsphere_concert_hero_concept.png',
+]);
+const isValidEventImage = (image) =>
+  image === undefined || image === null ||
+  (typeof image === 'string' && (
+    EVENT_TEMPLATE_IMAGES.has(image) ||
+    (image.length <= 1_800_000 && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(image))
+  ));
+const hasEventPayloadFields = (body) => {
+  const keys = Object.keys(body);
+  return eventFields.every((field) => Object.prototype.hasOwnProperty.call(body, field)) &&
+    keys.every((field) => [...eventFields, 'image_url', 'description'].includes(field));
+};
+const isValidEventDescription = (description) =>
+  description === undefined || description === null ||
+  (typeof description === 'string' && description.length <= 5000);
 
 const searchFields = [
   'name',
@@ -215,6 +238,13 @@ router.get(
   }
 );
 
+router.put('/:id/publish', authenticate, requireOrganiser, (req, res) => {
+  if (!/^\d+$/.test(req.params.id) || typeof req.body?.published !== 'boolean') return res.status(400).json({ success:false, message:'Invalid publish update' });
+  const result = db.prepare(`UPDATE events SET moderation_status=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND organiser_id=? AND moderation_status IN ('published','unpublished')`).run(req.body.published ? 'published' : 'unpublished', Number(req.params.id), req.user.id);
+  if (!result.changes) return res.status(404).json({ success:false, message:'Event not found or not owned by this organiser' });
+  res.json({ success:true, published:req.body.published });
+});
+
 router.get('/:id/bookings', authenticate, requireEventManager, (req, res) => {
   if (!/^\d+$/.test(req.params.id)) {
     return res.status(400).json({
@@ -281,7 +311,17 @@ router.get('/:id/bookings', authenticate, requireEventManager, (req, res) => {
   }
 });
 
-router.get('/:id', (req, res) => {
+router.post('/:id/report', authenticate, (req, res) => {
+  if (!/^\d+$/.test(req.params.id) || typeof req.body?.reason !== 'string' || req.body.reason.trim().length < 5 || req.body.reason.trim().length > 500) {
+    return res.status(400).json({ success:false, message:'Please provide a report reason between 5 and 500 characters' });
+  }
+  const eventId = Number(req.params.id);
+  if (!getEventById(eventId)) return res.status(404).json({ success:false, message:'Event not found' });
+  db.prepare('INSERT INTO event_reports(event_id,reporter_id,reason) VALUES(?,?,?)').run(eventId, req.user.id, req.body.reason.trim());
+  return res.status(201).json({ success:true, message:'Report submitted for review' });
+});
+
+router.get('/:id', optionallyAuthenticate, (req, res) => {
   if (!/^\d+$/.test(req.params.id)) {
     return res.status(400).json({
       success: false,
@@ -304,6 +344,9 @@ router.get('/:id', (req, res) => {
         success: false,
         message: 'Event not found',
       });
+    }
+    if (event.moderation_status === 'suspended' && !['admin', 'platform_admin'].includes(req.user?.role)) {
+      return res.status(404).json({ success:false, message:'Event not found' });
     }
 
     return res.status(200).json({
@@ -439,8 +482,8 @@ router.post('/:id/add-seats', authenticate, requireEventManager, (req, res) => {
       eventId,
       seatsToAdd,
       {
-        organiserId: req.user.role === 'organiser' ? req.user.id : null,
-        restrictToOwner: req.user.role === 'organiser',
+        organiserId: req.user.id,
+        restrictToOwner: true,
       }
     );
 
@@ -568,11 +611,7 @@ router.put('/:id', authenticate, requireEventManager, (req, res) => {
   }
 
   const keys = Object.keys(req.body);
-  if (
-    keys.length !== eventFields.length ||
-    eventFields.some((field) => !Object.prototype.hasOwnProperty.call(req.body, field)) ||
-    keys.some((field) => !eventFields.includes(field))
-  ) {
+  if (!hasEventPayloadFields(req.body)) {
     return res.status(400).json({
       success: false,
       message: 'Invalid input',
@@ -586,7 +625,9 @@ router.put('/:id', authenticate, requireEventManager, (req, res) => {
     validateEventCategory(event.category) &&
     validateEventDateTime(event.date_time) &&
     validateTicketPrice(event.ticket_price) &&
-    validateAvailableSeats(event.available_seats);
+    validateAvailableSeats(event.available_seats) &&
+    isValidEventImage(event.image_url) &&
+    isValidEventDescription(event.description);
 
   if (!valid) {
     return res.status(400).json({
@@ -600,8 +641,8 @@ router.put('/:id', authenticate, requireEventManager, (req, res) => {
       eventId,
       event,
       {
-        organiserId: req.user.role === 'organiser' ? req.user.id : null,
-        restrictToOwner: req.user.role === 'organiser',
+        organiserId: req.user.id,
+        restrictToOwner: true,
       }
     );
 
@@ -652,11 +693,7 @@ router.post('/', authenticate, requireEventManager, (req, res) => {
   }
 
   const keys = Object.keys(req.body);
-  if (
-    keys.length !== eventFields.length ||
-    eventFields.some((field) => !Object.prototype.hasOwnProperty.call(req.body, field)) ||
-    keys.some((field) => !eventFields.includes(field))
-  ) {
+  if (!hasEventPayloadFields(req.body)) {
     return res.status(400).json({
       success: false,
       message: 'Invalid input',
@@ -670,7 +707,9 @@ router.post('/', authenticate, requireEventManager, (req, res) => {
     validateEventCategory(event.category) &&
     validateEventDateTime(event.date_time) &&
     validateTicketPrice(event.ticket_price) &&
-    validateAvailableSeats(event.available_seats);
+    validateAvailableSeats(event.available_seats) &&
+    isValidEventImage(event.image_url) &&
+    isValidEventDescription(event.description);
 
   if (!valid) {
     return res.status(400).json({
@@ -681,7 +720,7 @@ router.post('/', authenticate, requireEventManager, (req, res) => {
 
   try {
     const createdEvent = createEvent(event, {
-      organiserId: req.user.role === 'organiser' ? req.user.id : null,
+      organiserId: req.user.id,
     });
 
     return res.status(201).json({

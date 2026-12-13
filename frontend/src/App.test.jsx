@@ -16,6 +16,58 @@ afterEach(() => {
 });
 
 describe('App', () => {
+  it('shows event poster contact details on public event cards', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url) => {
+      if (url === '/api/auth/refresh') {
+        return {
+          ok: false,
+          status: 401,
+          headers: new Headers({ 'content-type': 'application/json' }),
+          json: vi.fn().mockResolvedValue({ success: false }),
+        };
+      }
+      if (url === '/api/events/') {
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers({ 'content-type': 'application/json' }),
+          json: vi.fn().mockResolvedValue({
+            success: true,
+            events: [{
+              id: 7,
+              name: 'Community Concert',
+              venue: 'Central Hall',
+              category: 'Music',
+              date_time: '2027-06-20T18:00:00.000Z',
+              ticket_price: 25000,
+              available_seats: 80,
+              organiser_id: 12,
+              poster_name: 'Live Events Team',
+              poster_email: 'hello@liveevents.example',
+              poster_contact_number: '+1-555-0144',
+              poster_organisation_name: 'Live Events',
+            }],
+          }),
+        };
+      }
+      return {
+        ok: false,
+        status: 404,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: vi.fn().mockResolvedValue({ success: false }),
+      };
+    }));
+
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Events' }));
+
+    const eventCard = (await screen.findByText('Community Concert')).closest('article');
+    expect(within(eventCard).getByText('Posted by Live Events Team')).toBeInTheDocument();
+    expect(within(eventCard).getByText('Live Events')).toBeInTheDocument();
+    expect(within(eventCard).getByRole('link', { name: 'hello@liveevents.example' })).toHaveAttribute('href', 'mailto:hello@liveevents.example');
+    expect(within(eventCard).getByRole('link', { name: '+1-555-0144' })).toHaveAttribute('href', 'tel:+1-555-0144');
+  });
+
   it('displays the Event Ticket Booking heading', () => {
     render(<App />);
 
@@ -48,6 +100,17 @@ describe('App', () => {
       screen.queryByRole('button', { name: 'Browse Events' });
 
     expect(browseAction).not.toBeNull();
+  });
+
+  it('offers light, dark, and system appearance preferences and saves the choice', () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    expect(screen.getByRole('heading', { name: 'Appearance' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: /light/i }));
+    expect(window.localStorage.getItem('eventsphere-appearance')).toBe('light');
+    expect(document.querySelector('.app-shell')).toHaveAttribute('data-theme', 'light');
+    expect(screen.getByRole('radio', { name: /dark/i })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /system/i })).toBeInTheDocument();
   });
 
   it('opens the registration form using Get Started', () => {
@@ -107,24 +170,22 @@ describe('App', () => {
     fireEvent.change(screen.getByLabelText('Password'), {
       target: { value: 'Password123' },
     });
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Create Account' })
-    );
+    fireEvent.change(screen.getByLabelText('Confirm password'), { target: { value: 'Password123' } });
+    fireEvent.change(screen.getByLabelText('Contact number'), { target: { value: '9876543210' } });
+    fireEvent.click(screen.getByLabelText(/agree to these terms/i));
+    fireEvent.submit(screen.getByRole('button', { name: 'Create Account' }).closest('form'));
 
-    expect(fetchMock).toHaveBeenCalledWith(
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
       '/api/auth/register',
       expect.objectContaining({
         method: 'POST',
-        headers: expect.objectContaining({
-          'Content-Type': 'application/json',
-        }),
+        headers: expect.objectContaining({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
-          name: 'Example Customer',
-          email: 'customer@example.com',
-          password: 'Password123',
+          name: 'Example Customer', email: 'customer@example.com', password: 'Password123',
+          confirmPassword: 'Password123', contactNumber: '9876543210', accountType: 'customer', termsAccepted: true,
         }),
       })
-    );
+    ));
   });
 
   it('shows a success message after successful registration', async () => {
@@ -156,6 +217,9 @@ describe('App', () => {
     fireEvent.change(screen.getByLabelText('Password'), {
       target: { value: 'Password123' },
     });
+    fireEvent.change(screen.getByLabelText('Confirm password'), { target: { value: 'Password123' } });
+    fireEvent.change(screen.getByLabelText('Contact number'), { target: { value: '9876543210' } });
+    fireEvent.click(screen.getByLabelText(/agree to these terms/i));
     fireEvent.click(
       screen.getByRole('button', { name: 'Create Account' })
     );
@@ -188,6 +252,9 @@ describe('App', () => {
     fireEvent.change(screen.getByLabelText('Password'), {
       target: { value: 'Password123' },
     });
+    fireEvent.change(screen.getByLabelText('Confirm password'), { target: { value: 'Password123' } });
+    fireEvent.change(screen.getByLabelText('Contact number'), { target: { value: '9876543210' } });
+    fireEvent.click(screen.getByLabelText(/agree to these terms/i));
     fireEvent.click(
       screen.getByRole('button', { name: 'Create Account' })
     );
@@ -216,6 +283,9 @@ describe('App', () => {
     fireEvent.change(screen.getByLabelText('Password'), {
       target: { value: 'Password123' },
     });
+    fireEvent.change(screen.getByLabelText('Confirm password'), { target: { value: 'Password123' } });
+    fireEvent.change(screen.getByLabelText('Contact number'), { target: { value: '9876543210' } });
+    fireEvent.click(screen.getByLabelText(/agree to these terms/i));
     fireEvent.click(
       screen.getByRole('button', { name: 'Create Account' })
     );
@@ -250,6 +320,9 @@ describe('App', () => {
       fireEvent.change(screen.getByLabelText('Password'), {
         target: { value: 'Password123' },
       });
+    fireEvent.change(screen.getByLabelText('Confirm password'), { target: { value: 'Password123' } });
+    fireEvent.change(screen.getByLabelText('Contact number'), { target: { value: '9876543210' } });
+    fireEvent.click(screen.getByLabelText(/agree to these terms/i));
       fireEvent.click(
         screen.getByRole('button', { name: 'Create Account' })
       );
