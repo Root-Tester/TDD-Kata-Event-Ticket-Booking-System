@@ -121,6 +121,7 @@ docs/      Project, technical, implementation, and test documentation
 
 ### Homepage
 ![Homepage](screenshots/home_page.png)
+![Homepage Tablet View](screenshots/home_page_tablet_view.png)
 
 ### Event Listing
 ![Event Listing](screenshots/event_page.png)
@@ -131,20 +132,11 @@ docs/      Project, technical, implementation, and test documentation
 ### Login
 ![Login](screenshots/login_page.png)
 
-### Admin Dashboard
+### Dashboard
 ![Admin Dashboard](screenshots/admin_dashboard.png)
-
-### Platform Admin Dashboard
 ![Platform Admin Dashboard](screenshots/platform_admin_dashboard.png)
-
-### Admin Dashboard Page
 ![Admin Dashboard Page](screenshots/admin_dashboard_page.png)
 
-### Tablet View
-![Homepage Tablet View](screenshots/home_page_tablet_view.png)
-
-### Registration - Tablet
+### Registration 
 ![Registration Tablet](screenshots/register_page_tablet_view.png)
-
-### Registration - Mobile
 ![Registration Mobile](screenshots/register_page_mobile_view.png)
