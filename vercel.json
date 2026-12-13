@@ -1,7 +1,7 @@
 {
   "version": 2,
   "framework": "express",
-  "installCommand": "npm install",
+  "installCommand": "npm install --include=optional",
   "buildCommand": "npm run build",
   "rewrites": [
     {

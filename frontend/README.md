@@ -4,7 +4,7 @@ The frontend is a React 19 single-page application served locally by Vite. It co
 
 ## Requirements
 
-- Node.js 20.19 or newer, or Node.js 22.12 or newer
+- Node.js 22 (Vite 8 and the Vercel deployment are pinned to Node.js 22)
 - npm
 - The backend running at `http://localhost:4000` for API-backed features
 

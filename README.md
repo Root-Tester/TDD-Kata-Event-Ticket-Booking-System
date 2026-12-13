@@ -20,7 +20,7 @@ Event ownership and permissions are enforced by the backend. Events display the 
 
 ## Prerequisites
 
-- Node.js 20.19 or newer, or Node.js 22.12 or newer (Node.js 22 is used in CI)
+- Node.js 22 (Node.js 22 is used in CI and Vercel)
 - npm
 - Git (when cloning the repository)
 - PowerShell on Windows (examples use PowerShell syntax)
@@ -167,7 +167,7 @@ Create a database with [Turso](https://turso.tech/) and generate a database auth
 
 1. In Vercel, choose **Add New > Project**, then import `Root-Tester/TDD-Kata-Event-Ticket-Booking-System`.
 2. Set the project **Root Directory** to the repository root (`.`), not `frontend/` or `backend/`.
-3. Use the repository's `vercel.json` settings: Express framework, `npm install`, and `npm run build`. Browser page routes are rewritten to the React app while `/api/*` requests continue to Express.
+3. Use the repository's `vercel.json` settings: Express framework, `npm install --include=optional`, and `npm run build`. The root package pins Vercel to Node.js 22. Browser page routes are rewritten to the React app while `/api/*` requests continue to Express.
 4. Keep the Git repository connected. Vercel then creates preview deployments for pull requests and deploys commits pushed to the configured production branch (the Git provider's default branch unless changed in Vercel).
 
 ### 3. Add Vercel environment variables
