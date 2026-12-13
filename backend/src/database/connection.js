@@ -30,7 +30,7 @@ const useRemoteDatabase =
   process.env.NODE_ENV !== 'test' && Boolean(remoteUrl && remoteToken);
 
 if (useRemoteDatabase) {
-  const { createClient } = await import('@tursodatabase/serverless/compat');
+  const { createClient } = await import('@libsql/client');
   const client = createClient({ url: remoteUrl, authToken: remoteToken });
   db = markRemoteDatabase(client);
 } else {
