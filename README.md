@@ -167,8 +167,9 @@ Create a database with [Turso](https://turso.tech/) and generate a database auth
 
 1. In Vercel, choose **Add New > Project**, then import `Root-Tester/TDD-Kata-Event-Ticket-Booking-System`.
 2. Set the project **Root Directory** to the repository root (`.`), not `frontend/` or `backend/`.
-3. Use the repository's `vercel.json` settings: Express framework, `npm install --include=optional`, and `npm run build`. The root package pins Vercel to Node.js 22. Browser page routes are rewritten to the React app while `/api/*` requests continue to Express.
-4. Keep the Git repository connected. Vercel then creates preview deployments for pull requests and deploys commits pushed to the configured production branch (the Git provider's default branch unless changed in Vercel).
+3. Leave **Output Directory** unset/default; do not set it to `dist`. Vercel needs to find the root `app.js` Express entry point, and serves the generated assets from `public/`.
+4. Use the repository's `vercel.json` settings: Express framework, `npm install --include=optional`, and `npm run build`. The root package pins Vercel to Node.js 22. Browser page routes are rewritten to the React app while `/api/*` requests continue to Express.
+5. Keep the Git repository connected. Vercel then creates preview deployments for pull requests and deploys commits pushed to the configured production branch (the Git provider's default branch unless changed in Vercel).
 
 ### 3. Add Vercel environment variables
 
