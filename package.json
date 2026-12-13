@@ -4,12 +4,15 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": "22.x"
+    "node": "24.x"
   },
   "workspaces": [
     "backend",
     "frontend"
   ],
+  "dependencies": {
+    "express": "^5.3.0"
+  },
   "scripts": {
     "build": "npm run build --workspace frontend",
     "test:backend": "npm test --workspace backend",
