@@ -173,7 +173,7 @@ Create a database with [Turso](https://turso.tech/) and generate a database auth
 
 ### 3. Add Vercel environment variables
 
-In **Project > Settings > Environment Variables**, add these as server-side variables for **Production** and **Preview**. Add **Development** too if you use `vercel dev`.
+In **Project > Settings > Environment Variables**, add these as server-side variables for **Production** and **Preview**. Add **Development** too if you use `vercel dev`. Vercel reads them from project settings; do not commit a `.env` file or put secrets in GitHub.
 
 | Variable | Value |
 | --- | --- |

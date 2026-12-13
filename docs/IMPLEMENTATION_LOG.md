@@ -42,7 +42,8 @@ Latest full verification recorded after the implementation changes:
 - Frontend ESLint: passed.
 - Frontend Vite production build: passed.
 - Root workspace build and Vercel Express entry syntax checks: passed.
-- Vercel/Turso live deployment verification: not performed; it requires a configured Turso database and Vercel project environment.
+- Node.js runtime aligned to 24.x for local setup, GitHub Actions, and Vercel; root Express dependency is declared so the deployed entry point can resolve it.
+- Vercel production build on commit `9a7f051`: Ready. Runtime health request returns 500 because the Vercel project currently has no environment variables; live Turso access is pending configuration.
 
 Tests include refresh-token session lifecycle/security, role boundaries, event ownership, booking inventory/quantity totals, event artwork validation/persistence, category selection behavior, and appearance preference persistence.
 

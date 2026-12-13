@@ -93,4 +93,4 @@ The frontend keeps the short-lived access JWT in React memory. The server sets a
 - Frontend static checks: ESLint.
 - Production frontend bundle: Vite build.
 
-Latest recorded full suite: 331 backend tests passed, 0 failed; 46 frontend tests passed, 0 failed. Frontend lint and the root production build also passed in the same verification. These checks exercised the local SQLite development/test configuration; they did not connect to a live Turso database or deploy to Vercel. See [TEST_REPORT.md](TEST_REPORT.md) for run details and limits.
+Latest recorded full suite: 331 backend tests passed, 0 failed; 46 frontend tests passed, 0 failed. Frontend lint and the root production build also passed under Node.js 24. The Vercel build completes, but runtime health checks currently fail because the Vercel project has no environment variables configured; no live Turso requests have succeeded yet. See [TEST_REPORT.md](TEST_REPORT.md) for run details and limits.
