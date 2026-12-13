@@ -6,7 +6,7 @@
 - `backend/src/app.js`: Express app, JSON request parsing, allowed-origin CORS handling, and API router mounting.
 - `backend/src/modules/`: authentication, event, booking, and platform routes/services.
 - `backend/src/database/`: SQLite connection and schema migration for local/test runs, plus Turso/libSQL connection, schema initialization, and seed scripts for deployment.
-- Root `app.js`, `vercel.json`, and the Vite output configuration provide a single-origin Vercel deployment: `/api/*` reaches Express and `public/` holds the frontend bundle.
+- Root `app.js`, `vercel.json`, and the Vite output configuration provide a single-origin Vercel deployment: Express serves the SPA entry page, `/api/*` loads the backend, and `public/` holds the frontend bundle and is included for deep-link fallback.
 - `backend/src/middleware/auth.middleware.js`: token authentication and current-database-role permission checks.
 
 The frontend dev server runs on Vite's default `http://localhost:5173` and proxies `/api` to the backend at `http://localhost:4000`. Backend environment variables and the separate-terminal startup steps are documented in the root [README](../README.md). Backend tests use Node's built-in test runner and Supertest; frontend tests use Vitest and React Testing Library.

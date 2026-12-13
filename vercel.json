@@ -3,14 +3,9 @@
   "framework": "express",
   "installCommand": "npm install --include=optional",
   "buildCommand": "npm run build",
-  "rewrites": [
-    {
-      "source": "/",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/:path((?!api/).*)",
-      "destination": "/index.html"
+  "functions": {
+    "app.js": {
+      "includeFiles": "public/**"
     }
-  ]
+  }
 }
