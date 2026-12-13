@@ -34,6 +34,7 @@ The existing Git history already contained work for event update/delete/inventor
 12. Expanded Vercel instructions to cover Git integration, Turso Marketplace provisioning, production and preview environment variables, JWT secret generation, Platform Admin seeding, and health-check verification. Screenshot images in the root README are centered.
 13. Provisioned the Vercel Marketplace Turso resource `eventsphere-db` and connected it to the `eventsphere` Production environment. Vercel now injects the required Turso URL and auth token.
 14. Diagnosed a Turso HTTP 404 on event queries and changed the remote adapter from `@tursodatabase/serverless/compat` to the Marketplace documented `@libsql/client`. Local development and tests continue to use `better-sqlite3`.
+15. Disabled Vercel SSO Deployment Protection on the public `eventsphere` project after confirming it redirected direct API requests to the Vercel SSO page. This keeps Vercel access separate from EventSphere authentication and allows the app's refresh-cookie flow to reach the backend.
 
 ## Verification snapshot
 
@@ -48,6 +49,7 @@ Latest full verification recorded after the implementation changes:
 - Current release commit `abc22d5` (`feat: connect Turso with libsql client`) is deployed to Vercel Production on Node.js 24.x.
 - Backend suite after the Turso driver change: 331 passed, 0 failed. Frontend suite: 46 passed, 0 failed. Frontend lint and root production build passed.
 - Live Production API checks return HTTP 200 for `/api/health` and `/api/events`; the new database currently returns an empty events array. No local SQLite data was imported.
+- After disabling Vercel SSO protection, an unauthenticated direct `/api/health` request returns HTTP 200 and `/api/auth/refresh` returns the expected application HTTP 401 JSON when no EventSphere refresh cookie is present, rather than redirecting to Vercel SSO.
 
 Tests include refresh-token session lifecycle/security, role boundaries, event ownership, booking inventory/quantity totals, event artwork validation/persistence, category selection behavior, and appearance preference persistence.
 

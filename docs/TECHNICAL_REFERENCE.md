@@ -93,4 +93,4 @@ The frontend keeps the short-lived access JWT in React memory. The server sets a
 - Frontend static checks: ESLint.
 - Production frontend bundle: Vite build.
 
-Latest recorded full suite: 331 backend tests passed, 0 failed; 46 frontend tests passed, 0 failed. Frontend lint and the root production build also passed under Node.js 24. Production deployment `abc22d5` is Ready. Live checks return HTTP 200 from `/api/health` and `/api/events`; the latter currently returns an empty event list because the Turso database was just provisioned. See [TEST_REPORT.md](TEST_REPORT.md) for run details and limits.
+Latest recorded full suite: 331 backend tests passed, 0 failed; 46 frontend tests passed, 0 failed. Frontend lint and the root production build also passed under Node.js 24. Production deployment `0173dd7` is Ready. Vercel SSO protection is disabled on the public project; the app uses its own authentication. Live checks return HTTP 200 from `/api/health` and `/api/events`; the latter currently returns an empty event list because the Turso database was just provisioned. See [TEST_REPORT.md](TEST_REPORT.md) for run details and limits.
