@@ -49,7 +49,35 @@ npm install
 Copy-Item .env.example .env
 ```
 
-Open `backend/.env` and set a strong local `JWT_SECRET`. To provision a platform admin, set `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` to local development values. `PORT` defaults to `4000`; `FRONTEND_URL` can be set to `http://localhost:5173`. The Vite proxy is used for normal local development. `.env` is ignored by Git; never commit real credentials or secrets.
+#### Generate and enter the JWT secret
+
+The backend **requires** `JWT_SECRET` to start. Generate a strong random secret in PowerShell while your current directory is `backend/`:
+
+```powershell
+node -p "require('node:crypto').randomBytes(64).toString('hex')"
+```
+
+Copy the 128-character hexadecimal value printed in the terminal. Open the local environment file:
+
+```powershell
+notepad .env
+```
+
+Find the line below and replace only the placeholder after `=` with the value you generated:
+
+```dotenv
+JWT_SECRET=replace-with-a-long-random-secret
+```
+
+For example, the finished line should have this format (use your generated value, not this text):
+
+```dotenv
+JWT_SECRET=your-generated-128-character-hex-value
+```
+
+Save `.env` and close Notepad. Do not add quotes or spaces around the value. Keep the secret private and do not paste it into source files, screenshots, chat, or GitHub. The repository ignores `.env`; commit only `.env.example`. All running backend instances for the same environment must use the same secret. Changing it invalidates existing access tokens.
+
+To provision a local platform admin, set `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` in the same `backend/.env` file. `PORT` defaults to `4000`; `FRONTEND_URL` can be set to `http://localhost:5173`. The Vite proxy is used for normal local development.
 
 ### 2. Initialize and start the backend
 
@@ -88,6 +116,8 @@ Backend configuration lives in `backend/.env`:
 | `ADMIN_NAME` | Seeded platform admin display name | No account is seeded if seed credentials are absent |
 | `ADMIN_EMAIL` | Seeded platform admin email | No account is seeded if absent |
 | `ADMIN_PASSWORD` | Seeded platform admin password | No account is seeded if absent |
+
+For a hosted backend, add `JWT_SECRET` in the hosting provider's server-side environment-variable settings for each environment you deploy (such as Production and Preview). Generate a separate secret for each environment, keep it consistent across instances in that environment, and redeploy after changing it. Never put the secret in frontend `VITE_*` variables; frontend variables are exposed to browser code.
 
 Public registration permits Customer, Organiser, and operational Admin roles. `platform_admin` cannot be selected during registration; it is created through the configured seed.
 
