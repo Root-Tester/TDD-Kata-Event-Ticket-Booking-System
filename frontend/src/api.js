@@ -45,11 +45,22 @@ export const apiWithToken = (token, path, options = {}) => {
   return apiRequest(path, { ...options, headers });
 };
 
+const postRefreshRequest = () => apiRequest('/api/auth/refresh', {
+  method: 'POST',
+  credentials: 'include',
+});
+
 export const refreshAuthSession = () => {
-  return apiRequest('/api/auth/refresh', {
-    method: 'POST',
-    credentials: 'include',
-  });
+  // Refresh tokens rotate on every request. Coordinate tabs on the same origin
+  // so they cannot submit the same cookie concurrently and revoke its family.
+  if (typeof navigator !== 'undefined' && navigator.locks?.request) {
+    return navigator.locks.request(
+      'eventsphere-auth-refresh',
+      postRefreshRequest
+    );
+  }
+
+  return postRefreshRequest();
 };
 
 export const logoutAuthSession = () => {
