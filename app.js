@@ -3,7 +3,8 @@ import express from 'express';
 import path from 'node:path';
 
 const app = express();
-const frontendIndex = path.join(process.cwd(), 'public', 'index.html');
+const frontendDirectory = path.join(process.cwd(), 'public');
+const frontendIndex = path.join(frontendDirectory, 'index.html');
 
 app.use((req, res, next) => {
   if (req.path === '/api' || req.path.startsWith('/api/')) {
@@ -25,6 +26,30 @@ app.use((req, res, next) => {
   }
 
   if (req.method === 'GET' || req.method === 'HEAD') {
+    const isStaticAsset =
+      req.path.startsWith('/assets/') ||
+      req.path.startsWith('/images/') ||
+      req.path === '/favicon.svg' ||
+      req.path === '/icons.svg';
+
+    if (isStaticAsset) {
+      const assetPath = path.resolve(frontendDirectory, `.${req.path}`);
+      if (!assetPath.startsWith(`${frontendDirectory}${path.sep}`)) {
+        res.sendStatus(400);
+        return;
+      }
+
+      res.sendFile(assetPath, (error) => {
+        if (!error || res.headersSent) return;
+        if (error.code === 'ENOENT' || error.status === 404) {
+          res.sendStatus(404);
+          return;
+        }
+        next(error);
+      });
+      return;
+    }
+
     res.sendFile(frontendIndex, (error) => {
       if (error) next(error);
     });
