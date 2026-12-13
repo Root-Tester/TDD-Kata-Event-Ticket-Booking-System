@@ -1,5 +1,6 @@
 import db from './init.js';
 import { hashPassword } from '../modules/auth/auth.service.js';
+import { getRow, runStatement, isUniqueConstraintError } from './query.js';
 
 export class AdminSeedConflictError extends Error {
   constructor(message) {
@@ -66,9 +67,11 @@ export const seedAdmin = async (database = db, config = {}) => {
     throw new Error('Invalid administrator seed configuration: check ADMIN_EMAIL and ADMIN_PASSWORD');
   }
 
-  const existing = database
-    .prepare(`SELECT ${USER_PUBLIC_COLUMNS} FROM users WHERE email = ?`)
-    .get(email);
+  const existing = await getRow(
+    database,
+    `SELECT ${USER_PUBLIC_COLUMNS} FROM users WHERE email = ?`,
+    email
+  );
 
   if (existing) {
     if (!['admin', 'platform_admin'].includes(existing.role)) {
@@ -77,27 +80,47 @@ export const seedAdmin = async (database = db, config = {}) => {
       );
     }
     if (existing.role === 'admin') {
-      database.prepare(`
+      await runStatement(database, `
         UPDATE users
         SET role = 'platform_admin'
         WHERE id = ?
-      `).run(existing.id);
+      `, existing.id);
       existing.role = 'platform_admin';
     }
     return { status: 'already_exists', user: existing };
   }
 
   const passwordHash = await hashPassword(password);
-  const result = database
-    .prepare(
+  let result;
+  try {
+    result = await runStatement(
+      database,
       `INSERT INTO users (name, email, password_hash, role)
-       VALUES (?, ?, ?, 'platform_admin')`
-    )
-    .run(name, email, passwordHash);
+       VALUES (?, ?, ?, 'platform_admin')`,
+      name,
+      email,
+      passwordHash
+    );
+  } catch (error) {
+    if (!isUniqueConstraintError(error)) throw error;
+    const concurrentlyCreated = await getRow(
+      database,
+      `SELECT ${USER_PUBLIC_COLUMNS} FROM users WHERE email = ?`,
+      email
+    );
+    if (concurrentlyCreated && ['admin', 'platform_admin'].includes(concurrentlyCreated.role)) {
+      return { status: 'already_exists', user: concurrentlyCreated };
+    }
+    throw new AdminSeedConflictError(
+      `Cannot seed administrator: existing account for ${email} has a different role`
+    );
+  }
 
-  const created = database
-    .prepare(`SELECT ${USER_PUBLIC_COLUMNS} FROM users WHERE id = ?`)
-    .get(result.lastInsertRowid);
+  const created = await getRow(
+    database,
+    `SELECT ${USER_PUBLIC_COLUMNS} FROM users WHERE id = ?`,
+    result.lastInsertRowid
+  );
 
   return { status: 'created', user: created };
 };
@@ -105,27 +128,27 @@ export const seedAdmin = async (database = db, config = {}) => {
 /**
  * Safely seeds a single clearly identified demo event outside production.
  */
-export const seedDemoEvent = (database = db, options = {}) => {
+export const seedDemoEvent = async (database = db, options = {}) => {
   const nodeEnv = options.nodeEnv ?? process.env.NODE_ENV;
   if (nodeEnv === 'production') {
     return { status: 'skipped_production' };
   }
 
-  const existing = database
-    .prepare(`SELECT ${EVENT_PUBLIC_COLUMNS} FROM events WHERE event_code = ?`)
-    .get(DEMO_EVENT.event_code);
+  const existing = await getRow(
+    database,
+    `SELECT ${EVENT_PUBLIC_COLUMNS} FROM events WHERE event_code = ?`,
+    DEMO_EVENT.event_code
+  );
 
   if (existing) {
     return { status: 'already_exists', event: existing };
   }
 
   const dateTime = getFutureEventIso(60);
-  const result = database
-    .prepare(
-      `INSERT INTO events (event_code, name, venue, category, date_time, ticket_price, available_seats)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`
-    )
-    .run(
+  const result = await runStatement(
+    database,
+    `INSERT INTO events (event_code, name, venue, category, date_time, ticket_price, available_seats)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
       DEMO_EVENT.event_code,
       DEMO_EVENT.name,
       DEMO_EVENT.venue,
@@ -133,11 +156,13 @@ export const seedDemoEvent = (database = db, options = {}) => {
       dateTime,
       DEMO_EVENT.ticket_price,
       DEMO_EVENT.available_seats
-    );
+  );
 
-  const created = database
-    .prepare(`SELECT ${EVENT_PUBLIC_COLUMNS} FROM events WHERE id = ?`)
-    .get(result.lastInsertRowid);
+  const created = await getRow(
+    database,
+    `SELECT ${EVENT_PUBLIC_COLUMNS} FROM events WHERE id = ?`,
+    result.lastInsertRowid
+  );
 
   return { status: 'created', event: created };
 };

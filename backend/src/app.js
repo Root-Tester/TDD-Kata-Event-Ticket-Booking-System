@@ -3,6 +3,8 @@ import authRouter from './modules/auth/auth.routes.js';
 import eventRouter from './modules/events/event.routes.js';
 import bookingRouter from './modules/bookings/booking.routes.js';
 import platformRouter from './modules/platform/platform.routes.js';
+import db from './database/init.js';
+import { seedAdmin } from './database/seed.js';
 
 const app = express();
 
@@ -31,6 +33,16 @@ app.use((req, res, next) => {
 
   return next();
 });
+
+const vercelInitialization = process.env.VERCEL
+  ? seedAdmin(db, { required: true })
+  : null;
+
+if (vercelInitialization) {
+  app.use((req, res, next) => {
+    vercelInitialization.then(() => next(), next);
+  });
+}
 
 app.use('/api/auth', authRouter);
 app.use('/api/events', eventRouter);

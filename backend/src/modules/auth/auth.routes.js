@@ -4,6 +4,7 @@ import {
   requirePlatformAdmin,
 } from '../../middleware/auth.middleware.js';
 import db from '../../database/init.js';
+import { getRow, getRows, runStatement } from '../../database/query.js';
 import {
   registrationSchema,
   loginSchema,
@@ -397,9 +398,9 @@ router.get(
   '/platform/users',
   authenticate,
   requirePlatformAdmin,
-  (req, res) => {
+  async (req, res) => {
     try {
-      const users = db.prepare(`
+      const users = await getRows(db, `
         SELECT
           id,
           name,
@@ -415,7 +416,7 @@ router.get(
           created_at
         FROM users
         ORDER BY created_at DESC
-      `).all();
+      `);
 
       return res.status(200).json({
         success: true,
@@ -435,7 +436,7 @@ router.put(
   '/platform/users/:id/role',
   authenticate,
   requirePlatformAdmin,
-  (req, res) => {
+  async (req, res) => {
     if (!/^\d+$/.test(req.params.id)) {
       return res.status(400).json({
         success: false,
@@ -479,11 +480,11 @@ router.put(
       });
     }
 
-    const result = db.prepare(`
+    const result = await runStatement(db, `
       UPDATE users
       SET role = ?
       WHERE id = ?
-    `).run(role, userId);
+    `, role, userId);
 
     if (result.changes !== 1) {
       return res.status(404).json({
@@ -492,7 +493,7 @@ router.put(
       });
     }
 
-    const user = db.prepare(`
+    const user = await getRow(db, `
       SELECT
         id,
         name,
@@ -508,7 +509,7 @@ router.put(
         created_at
       FROM users
       WHERE id = ?
-    `).get(userId);
+    `, userId);
 
     return res.status(200).json({
       success: true,

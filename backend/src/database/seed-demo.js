@@ -12,7 +12,7 @@ if (adminResult.status === 'created') {
   console.log(`[seed-demo] Seeded administrator account (${adminResult.user.email}).`);
 }
 
-const eventResult = seedDemoEvent(db);
+const eventResult = await seedDemoEvent(db);
 console.log(
   `[seed-demo] Sample event status: ${eventResult.status} (${eventResult.event?.event_code ?? 'none'}).`
 );

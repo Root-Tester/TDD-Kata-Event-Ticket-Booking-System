@@ -15,12 +15,12 @@ Event ownership and permissions are enforced by the backend. Events display the 
 ## Technology
 
 - **Frontend:** React 19, Vite, Tailwind CSS 4, Vitest, and React Testing Library.
-- **Backend:** Node.js ES modules, Express 5, Zod validation, bcrypt password hashing, JWT access tokens, and better-sqlite3.
-- **Database:** SQLite, created locally under `backend/.data/`.
+- **Backend:** Node.js ES modules, Express 5, Zod validation, bcrypt password hashing, JWT access tokens, and a database adapter for SQLite/libSQL.
+- **Database:** SQLite under `backend/.data/` for local development and tests; Turso/libSQL for durable Vercel deployments.
 
 ## Prerequisites
 
-- Node.js 20 or newer
+- Node.js 20.19 or newer, or Node.js 22.12 or newer (Node.js 22 is used in CI)
 - npm
 - Git (when cloning the repository)
 - PowerShell on Windows (examples use PowerShell syntax)
@@ -99,6 +99,8 @@ The other backend settings in `.env.example` are:
 | `ADMIN_NAME` | Seeded platform admin display name | `Platform Administrator` |
 | `ADMIN_EMAIL` | Seeded platform admin email | Example value in `.env.example` |
 | `ADMIN_PASSWORD` | Seeded platform admin password | Replace with a strong local value |
+| `TURSO_DATABASE_URL` | Optional local use; required for Vercel | Turso/libSQL database URL |
+| `TURSO_AUTH_TOKEN` | Optional local use; required for Vercel | Auth token for the Turso database |
 
 Never use the example credentials or JWT value for a public deployment.
 
@@ -149,17 +151,46 @@ npm.cmd run lint
 npm.cmd run build
 ```
 
-The latest recorded test report lists **331 backend tests passing** and **46 frontend tests passing**. Frontend lint and production build passed in that verification. See [docs/TEST_REPORT.md](docs/TEST_REPORT.md) for details; rerun the commands for current results.
+The latest recorded run lists **331 backend tests passing** and **46 frontend tests passing**. Frontend lint and the production build also passed. See [docs/TEST_REPORT.md](docs/TEST_REPORT.md) for the run date, commands, and verification limits; rerun the commands for fresh results.
 
 GitHub Actions runs the backend tests and frontend tests, lint, and build on pushes to `main`/`master` and pull requests targeting those branches. The workflow is [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 
-## Deployment status: Vercel
+## Deploy to Vercel
 
-The GitHub Actions workflow currently performs CI checks; it does **not** deploy the app. Vercel CLI and the global Vercel agent connection have been set up, but this repository has not been linked to a Vercel project and automatic deployments are not enabled yet.
+The repository is configured as one Vercel project: Vercel builds the React frontend into the root `public/` directory and runs the Express API from the root `app.js` entry point. The deployed frontend calls `/api` on the same origin. Production data is stored in Turso (libSQL), because Vercel function filesystems are temporary and must not hold the SQLite database.
 
-The current backend stores users, events, and bookings in a local SQLite file. Vercel Functions do not provide a durable local filesystem for this database; [Vercel's serverless storage guidance](https://vercel.com/i/serverless-container-storage) recommends external storage for data that must persist. The Vite `/api` proxy is for local development only. Deploying the frontend by itself will not provide the API, and deploying this SQLite backend to serverless functions would not safely persist application data.
+### 1. Create the production database
 
-Before enabling automatic Vercel deployments, the app needs a production persistence plan (for example, moving the backend database to a managed database compatible with the application). The backend must also be adapted to that database and verified. After that, connect the GitHub repository to the Vercel project(s), configure the required server-side environment variables such as `JWT_SECRET`, database credentials, and `ADMIN_*`, then enable production deployment for pushes to the production branch. Do not put backend secrets in frontend `VITE_*` variables.
+Create a database with [Turso](https://turso.tech/) and generate a database auth token in the Turso dashboard or CLI. Keep the database URL and token private. New database tables are initialized automatically by the API at startup. Vercel does not import your local `backend/.data/` data; the deployed database starts empty.
+
+### 2. Import the GitHub repository into Vercel
+
+1. In Vercel, choose **Add New > Project**, then import `Root-Tester/TDD-Kata-Event-Ticket-Booking-System`.
+2. Set the project **Root Directory** to the repository root (`.`), not `frontend/` or `backend/`.
+3. Use the repository's `vercel.json` settings: Express framework, `npm install`, and `npm run build`. Browser page routes are rewritten to the React app while `/api/*` requests continue to Express.
+4. Keep the Git repository connected. Vercel then creates preview deployments for pull requests and deploys commits pushed to the configured production branch (the Git provider's default branch unless changed in Vercel).
+
+### 3. Add Vercel environment variables
+
+In **Project > Settings > Environment Variables**, add these as server-side variables for **Production** and **Preview**. Add **Development** too if you use `vercel dev`.
+
+| Variable | Value |
+| --- | --- |
+| `TURSO_DATABASE_URL` | Turso database URL, usually `libsql://<database>-<organization>.turso.io` |
+| `TURSO_AUTH_TOKEN` | Auth token generated for that Turso database |
+| `JWT_SECRET` | A fresh random secret. Generate locally with `node -p "require('node:crypto').randomBytes(64).toString('hex')"` and paste its output into Vercel. |
+| `JWT_EXPIRES_IN` | `10m` |
+| `ADMIN_NAME` | Name for the initial Platform Admin account |
+| `ADMIN_EMAIL` | Email for the initial Platform Admin account |
+| `ADMIN_PASSWORD` | A unique, strong password for the initial Platform Admin account |
+
+Do not prefix these backend values with `VITE_`. Never commit real credentials or put database, JWT, or admin secrets in frontend variables. The Platform Admin is seeded from `ADMIN_*` when the API starts. After adding or changing environment variables, trigger a redeployment so the deployment receives them.
+
+### 4. Deploy and check the app
+
+Deploy the project from Vercel, or push a commit to the connected production branch. Once the deployment is Ready, open its URL and check `/api/health`; it should return a JSON success response. Register a test account and sign in using the Platform Admin credentials configured above. Future pushes to the production branch deploy automatically; pull requests receive Vercel preview deployments.
+
+For local development and tests, the backend continues to use SQLite under `backend/.data/`. To run the deployed architecture locally, provide both Turso variables to the backend process. Vercel configuration reference: [Express on Vercel](https://vercel.com/docs/frameworks/backend/express) and [Git deployments](https://vercel.com/docs/deployments/git).
 
 ## My AI Usage
 
@@ -177,7 +208,7 @@ AI tools made it faster to understand the existing code, iterate through test-fi
 ## Repository layout
 
 ```text
-backend/   Express API, SQLite schema and seeds, backend tests
+backend/   Express API, SQLite/Turso database adapters and seeds, backend tests
 frontend/  React application, Vite configuration, frontend tests
 docs/      Project, technical, implementation, and test documentation
 prompts/   AI-assisted development prompts and available transcripts
@@ -187,19 +218,26 @@ prompts/   AI-assisted development prompts and available transcripts
 
 ### Homepage
 
-![Homepage](screenshots/home_page.png)
-![Homepage tablet view](screenshots/home_page_tablet_view.png)
+<p align="center"><img src="screenshots/home_page.png" alt="Homepage" /></p>
+
+<p align="center"><img src="screenshots/home_page_tablet_view.png" alt="Homepage tablet view" /></p>
 
 ### Events
 
-![Event listing](screenshots/event_page.png)
-![Event details](screenshots/event_detail.png)
+<p align="center"><img src="screenshots/event_page.png" alt="Event listing" /></p>
+
+<p align="center"><img src="screenshots/event_detail.png" alt="Event details" /></p>
 
 ### Account and dashboards
 
-![Login](screenshots/login_page.png)
-![Admin dashboard](screenshots/admin_dashboard.png)
-![Platform admin dashboard](screenshots/platform_admin_dashboard.png)
-![Admin dashboard page](screenshots/admin_dashboard_page.png)
-![Registration tablet view](screenshots/register_page_tablet_view.png)
-![Registration mobile view](screenshots/register_page_mobile_view.png)
+<p align="center"><img src="screenshots/login_page.png" alt="Login" /></p>
+
+<p align="center"><img src="screenshots/admin_dashboard.png" alt="Admin dashboard" /></p>
+
+<p align="center"><img src="screenshots/platform_admin_dashboard.png" alt="Platform admin dashboard" /></p>
+
+<p align="center"><img src="screenshots/admin_dashboard_page.png" alt="Admin dashboard page" /></p>
+
+<p align="center"><img src="screenshots/register_page_tablet_view.png" alt="Registration tablet view" /></p>
+
+<p align="center"><img src="screenshots/register_page_mobile_view.png" alt="Registration mobile view" /></p>

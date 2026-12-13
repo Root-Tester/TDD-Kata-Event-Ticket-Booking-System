@@ -1,4 +1,5 @@
-import db from './connection.js';
+import db, { isRemoteDatabase } from './connection.js';
+import { initializeRemoteSchema } from './remote-schema.js';
 import {
   createBookingsTable,
   createEventsTable,
@@ -7,10 +8,14 @@ import {
   createUsersTable,
 } from './schema.js';
 
-createUsersTable(db);
-createEventsTable(db);
-createModerationTables(db);
-createBookingsTable(db);
-createRefreshTokensTable(db);
+if (isRemoteDatabase(db)) {
+  await initializeRemoteSchema(db);
+} else {
+  createUsersTable(db);
+  createEventsTable(db);
+  createModerationTables(db);
+  createBookingsTable(db);
+  createRefreshTokensTable(db);
+}
 
 export default db;

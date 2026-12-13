@@ -4,7 +4,7 @@
 
 EventSphere is a web application for publishing local events and booking tickets. Visitors can discover upcoming events, search by event details, and read event information. Customers can create accounts, book a quantity of tickets, track their bookings, and cancel eligible bookings before an event begins. Organisers publish events, maintain their event inventory, and see bookings for their own events. Event pages and cards identify the person who posted the event and show the poster's public contact details.
 
-The application is a learning-oriented full-stack project named **TDD Kata: Event Ticket Booking System**. The visible product name is **EventSphere**. The React application is the browser UI; an Express API enforces authentication, validation, permissions, bookings, and persistence in SQLite.
+The application is a learning-oriented full-stack project named **TDD Kata: Event Ticket Booking System**. The visible product name is **EventSphere**. The React application is the browser UI; an Express API enforces authentication, validation, permissions, bookings, and persistence. Local development uses SQLite; Vercel deployments use Turso/libSQL for durable storage.
 
 ## Roles and permissions
 
@@ -40,12 +40,12 @@ Operational Admin can view activity/report queues but has no moderation write co
 
 ## Local setup and checks
 
-Follow the root [README](../README.md) for prerequisites, environment configuration, seeding, starting backend and frontend in separate terminals, and test/lint/build commands. The [test report](TEST_REPORT.md) records the latest test suite results. The [technical reference](TECHNICAL_REFERENCE.md) explains the system boundaries and API routes.
+Follow the root [README](../README.md) for prerequisites, environment configuration, seeding, starting backend and frontend in separate terminals, and test/lint/build commands. It also documents setting up Turso and connecting the GitHub repository to Vercel for preview and automatic production deployments. The [test report](TEST_REPORT.md) records the latest test suite results. The [technical reference](TECHNICAL_REFERENCE.md) explains the system boundaries and API routes.
 
 ## Product limitations
 
 - No payment processing, payment simulator, refunds, KYC, or seat maps.
 - No email verification, OTP/SMS, or email-based password recovery.
 - One general ticket price per event.
-- Event uploads are stored as bounded data URLs in SQLite; large media storage is not implemented.
-- Production deployment needs suitable frontend origin/CORS, secure secrets, and persistent database storage configuration.
+- Event uploads are stored as bounded data URLs in the configured database; large media storage is not implemented.
+- Production deployment needs secure Vercel environment variables and a configured Turso database; local SQLite data is not copied to production.

@@ -17,6 +17,7 @@ import {
 } from './event.validation.js';
 import { createBooking } from '../bookings/booking.service.js';
 import db from '../../database/init.js';
+import { getRow, getRows, runStatement } from '../../database/query.js';
 import {
   createEvent,
   getUpcomingEvents,
@@ -94,7 +95,7 @@ const escapeLikeValue = (value) => {
   return value.trim().replace(/[\\%_]/g, '\\$&');
 };
 
-router.get('/search', (req, res) => {
+router.get('/search', async (req, res) => {
   const queryKeys = Object.keys(req.query);
   if (
     queryKeys.length === 0 ||
@@ -184,7 +185,7 @@ router.get('/search', (req, res) => {
   }
 
   try {
-    const events = searchEvents(filters);
+    const events = await searchEvents(filters);
 
     return res.status(200).json({
       success: true,
@@ -199,11 +200,11 @@ router.get('/search', (req, res) => {
   }
 });
 
-router.get('/', optionallyAuthenticate, (req, res) => {
+router.get('/', optionallyAuthenticate, async (req, res) => {
   try {
     const events = ['admin', 'platform_admin'].includes(req.user?.role)
-      ? getAllEvents()
-      : getUpcomingEvents();
+      ? await getAllEvents()
+      : await getUpcomingEvents();
 
     return res.status(200).json({
       success: true,
@@ -222,11 +223,11 @@ router.get(
   '/organiser/me',
   authenticate,
   requireOrganiser,
-  (req, res) => {
+  async (req, res) => {
     try {
       return res.status(200).json({
         success: true,
-        events: getOrganiserEvents(req.user.id),
+        events: await getOrganiserEvents(req.user.id),
       });
     } catch (error) {
       console.error('Organiser event listing failed:', error);
@@ -238,14 +239,14 @@ router.get(
   }
 );
 
-router.put('/:id/publish', authenticate, requireOrganiser, (req, res) => {
+router.put('/:id/publish', authenticate, requireOrganiser, async (req, res) => {
   if (!/^\d+$/.test(req.params.id) || typeof req.body?.published !== 'boolean') return res.status(400).json({ success:false, message:'Invalid publish update' });
-  const result = db.prepare(`UPDATE events SET moderation_status=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND organiser_id=? AND moderation_status IN ('published','unpublished')`).run(req.body.published ? 'published' : 'unpublished', Number(req.params.id), req.user.id);
+  const result = await runStatement(db, `UPDATE events SET moderation_status=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND organiser_id=? AND moderation_status IN ('published','unpublished')`, req.body.published ? 'published' : 'unpublished', Number(req.params.id), req.user.id);
   if (!result.changes) return res.status(404).json({ success:false, message:'Event not found or not owned by this organiser' });
   res.json({ success:true, published:req.body.published });
 });
 
-router.get('/:id/bookings', authenticate, requireEventManager, (req, res) => {
+router.get('/:id/bookings', authenticate, requireEventManager, async (req, res) => {
   if (!/^\d+$/.test(req.params.id)) {
     return res.status(400).json({
       success: false,
@@ -262,7 +263,7 @@ router.get('/:id/bookings', authenticate, requireEventManager, (req, res) => {
   }
 
   try {
-    const event = getEventById(eventId);
+    const event = await getEventById(eventId);
     if (!event) {
       return res.status(404).json({
         success: false,
@@ -280,7 +281,7 @@ router.get('/:id/bookings', authenticate, requireEventManager, (req, res) => {
       });
     }
 
-    const bookings = db.prepare(`
+    const bookings = await getRows(db, `
       SELECT
         b.id,
         b.user_id,
@@ -296,7 +297,7 @@ router.get('/:id/bookings', authenticate, requireEventManager, (req, res) => {
       JOIN users AS u ON u.id = b.user_id
       WHERE b.event_id = ?
       ORDER BY b.booked_at DESC, b.id DESC
-    `).all(eventId);
+    `, eventId);
 
     return res.status(200).json({
       success: true,
@@ -311,17 +312,17 @@ router.get('/:id/bookings', authenticate, requireEventManager, (req, res) => {
   }
 });
 
-router.post('/:id/report', authenticate, (req, res) => {
+router.post('/:id/report', authenticate, async (req, res) => {
   if (!/^\d+$/.test(req.params.id) || typeof req.body?.reason !== 'string' || req.body.reason.trim().length < 5 || req.body.reason.trim().length > 500) {
     return res.status(400).json({ success:false, message:'Please provide a report reason between 5 and 500 characters' });
   }
   const eventId = Number(req.params.id);
-  if (!getEventById(eventId)) return res.status(404).json({ success:false, message:'Event not found' });
-  db.prepare('INSERT INTO event_reports(event_id,reporter_id,reason) VALUES(?,?,?)').run(eventId, req.user.id, req.body.reason.trim());
+  if (!await getEventById(eventId)) return res.status(404).json({ success:false, message:'Event not found' });
+  await runStatement(db, 'INSERT INTO event_reports(event_id,reporter_id,reason) VALUES(?,?,?)', eventId, req.user.id, req.body.reason.trim());
   return res.status(201).json({ success:true, message:'Report submitted for review' });
 });
 
-router.get('/:id', optionallyAuthenticate, (req, res) => {
+router.get('/:id', optionallyAuthenticate, async (req, res) => {
   if (!/^\d+$/.test(req.params.id)) {
     return res.status(400).json({
       success: false,
@@ -338,7 +339,7 @@ router.get('/:id', optionallyAuthenticate, (req, res) => {
   }
 
   try {
-    const event = getEventById(eventId);
+    const event = await getEventById(eventId);
     if (!event) {
       return res.status(404).json({
         success: false,
@@ -437,7 +438,7 @@ router.post('/:id/book', authenticate, async (req, res) => {
   }
 });
 
-router.post('/:id/add-seats', authenticate, requireEventManager, (req, res) => {
+router.post('/:id/add-seats', authenticate, requireEventManager, async (req, res) => {
   if (!/^\d+$/.test(req.params.id)) {
     return res.status(400).json({
       success: false,
@@ -478,7 +479,7 @@ router.post('/:id/add-seats', authenticate, requireEventManager, (req, res) => {
   }
 
   try {
-    const result = addSeatsToEvent(
+    const result = await addSeatsToEvent(
       eventId,
       seatsToAdd,
       {
@@ -528,7 +529,7 @@ router.post('/:id/add-seats', authenticate, requireEventManager, (req, res) => {
   }
 });
 
-router.delete('/:id', authenticate, requireEventManager, (req, res) => {
+router.delete('/:id', authenticate, requireEventManager, async (req, res) => {
   if (!/^\d+$/.test(req.params.id)) {
     return res.status(400).json({
       success: false,
@@ -545,7 +546,7 @@ router.delete('/:id', authenticate, requireEventManager, (req, res) => {
   }
 
   try {
-    const deleted = deleteEvent(
+    const deleted = await deleteEvent(
       eventId,
       {
         organiserId: req.user.role === 'organiser' ? req.user.id : null,
@@ -583,7 +584,7 @@ router.delete('/:id', authenticate, requireEventManager, (req, res) => {
   }
 });
 
-router.put('/:id', authenticate, requireEventManager, (req, res) => {
+router.put('/:id', authenticate, requireEventManager, async (req, res) => {
   if (!/^\d+$/.test(req.params.id)) {
     return res.status(400).json({
       success: false,
@@ -637,7 +638,7 @@ router.put('/:id', authenticate, requireEventManager, (req, res) => {
   }
 
   try {
-    const result = updateEvent(
+    const result = await updateEvent(
       eventId,
       event,
       {
@@ -680,7 +681,7 @@ router.put('/:id', authenticate, requireEventManager, (req, res) => {
   }
 });
 
-router.post('/', authenticate, requireEventManager, (req, res) => {
+router.post('/', authenticate, requireEventManager, async (req, res) => {
   if (
     typeof req.body !== 'object' ||
     req.body === null ||
@@ -719,7 +720,7 @@ router.post('/', authenticate, requireEventManager, (req, res) => {
   }
 
   try {
-    const createdEvent = createEvent(event, {
+    const createdEvent = await createEvent(event, {
       organiserId: req.user.id,
     });
 

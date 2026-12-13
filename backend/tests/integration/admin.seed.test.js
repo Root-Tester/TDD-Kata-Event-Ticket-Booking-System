@@ -248,12 +248,12 @@ describe('Administrator seeding and role boundaries', () => {
     assert.equal(customerCreate.status, 403);
   });
 
-  test('demo event seeder creates one valid upcoming sample event idempotently in non-production and skips production', () => {
-    const prodResult = seedDemoEvent(db, { nodeEnv: 'production' });
+  test('demo event seeder creates one valid upcoming sample event idempotently in non-production and skips production', async () => {
+    const prodResult = await seedDemoEvent(db, { nodeEnv: 'production' });
     assert.equal(prodResult.status, 'skipped_production');
     assert.equal(db.prepare('SELECT COUNT(*) AS count FROM events').get().count, 0);
 
-    const first = seedDemoEvent(db, { nodeEnv: 'development' });
+    const first = await seedDemoEvent(db, { nodeEnv: 'development' });
     assert.equal(first.status, 'created');
     assert.equal(validateEventCode(first.event.event_code), true);
     assert.equal(validateEventName(first.event.name), true);
@@ -263,7 +263,7 @@ describe('Administrator seeding and role boundaries', () => {
     assert.equal(validateTicketPrice(first.event.ticket_price), true);
     assert.equal(validateAvailableSeats(first.event.available_seats), true);
 
-    const second = seedDemoEvent(db, { nodeEnv: 'development' });
+    const second = await seedDemoEvent(db, { nodeEnv: 'development' });
     assert.equal(second.status, 'already_exists');
     assert.equal(db.prepare('SELECT COUNT(*) AS count FROM events').get().count, 1);
   });

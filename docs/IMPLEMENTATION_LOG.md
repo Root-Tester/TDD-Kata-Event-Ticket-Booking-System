@@ -16,7 +16,7 @@ The existing Git history already contained work for event update/delete/inventor
 - Event descriptions are optional. Artwork may use a supplied local template or a bounded upload.
 - Appearance preferences are Light, Dark, or System and are stored per browser.
 - No email verification, OTP/SMS, email password reset, payments, payment simulation, refunds, or KYC were introduced.
-- Existing SQLite data must remain in place; schema extensions are additive.
+- Existing local SQLite data remains in place; local schema extensions are additive. Turso uses its own initialized schema and does not automatically import local data.
 
 ## Work completed from user feedback
 
@@ -30,6 +30,8 @@ The existing Git history already contained work for event update/delete/inventor
 8. Additive database columns and API persistence were added for event artwork and descriptions.
 9. Event reads include the event poster's available name and contact details. Creation associates the authenticated user with the event, and event-edit/add-seat API actions enforce poster ownership; the UI also hides those actions for other users' events.
 10. Updated project documentation with a consolidated local setup guide, project overview, technical reference, frontend guide, and test report.
+11. Added Vercel deployment support: root Express entry point, workspace install/build commands, frontend output under `public/`, client-route rewrites, and Turso/libSQL persistence while retaining SQLite locally.
+12. Expanded Vercel instructions to cover Git integration, production and preview environment variables, JWT secret generation, Platform Admin seeding, and health-check verification. Screenshot images in the root README are centered.
 
 ## Verification snapshot
 
@@ -39,6 +41,8 @@ Latest full verification recorded after the implementation changes:
 - Frontend: 46 tests passed, 0 failed (4 files).
 - Frontend ESLint: passed.
 - Frontend Vite production build: passed.
+- Root workspace build and Vercel Express entry syntax checks: passed.
+- Vercel/Turso live deployment verification: not performed; it requires a configured Turso database and Vercel project environment.
 
 Tests include refresh-token session lifecycle/security, role boundaries, event ownership, booking inventory/quantity totals, event artwork validation/persistence, category selection behavior, and appearance preference persistence.
 

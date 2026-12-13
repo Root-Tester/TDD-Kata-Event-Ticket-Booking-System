@@ -14,6 +14,10 @@ export default defineConfig({
       },
     },
   },
+  build: {
+    outDir: '../public',
+    emptyOutDir: true,
+  },
   test: {
     environment: 'jsdom',
     setupFiles: './src/test/setup.js',

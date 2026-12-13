@@ -1,5 +1,6 @@
 import bcrypt from 'bcryptjs';
 import db from '../../database/init.js';
+import { getRow, runStatement, isUniqueConstraintError } from '../../database/query.js';
 import { signAuthToken } from '../../config/jwt.js';
 import {
   createRefreshTokenSession,
@@ -64,11 +65,11 @@ const publicProfileColumns = `
 `;
 
 const getPublicProfile = (id) =>
-  db.prepare(`
+  getRow(db, `
     SELECT ${publicProfileColumns}
     FROM users
     WHERE id = ?
-  `).get(id);
+  `, id);
 
 export const registerUser = async (registration) => {
   const {
@@ -83,7 +84,7 @@ export const registerUser = async (registration) => {
   const adminApproved = role === 'admin' ? 0 : 1;
 
   try {
-    const result = db.prepare(`
+    const result = await runStatement(db, `
       INSERT INTO users (
         name,
         email,
@@ -98,7 +99,7 @@ export const registerUser = async (registration) => {
         admin_approved
       )
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
+    `,
       name,
       email,
       passwordHash,
@@ -120,9 +121,9 @@ export const registerUser = async (registration) => {
       adminApproved
     );
 
-    return getPublicProfile(result.lastInsertRowid);
+    return await getPublicProfile(result.lastInsertRowid);
   } catch (error) {
-    if (error.code === 'SQLITE_CONSTRAINT_UNIQUE') {
+    if (isUniqueConstraintError(error)) {
       throw new DuplicateEmailError();
     }
 
@@ -131,11 +132,11 @@ export const registerUser = async (registration) => {
 };
 
 export const loginUser = async ({ email, password }) => {
-  const user = db.prepare(`
+  const user = await getRow(db, `
     SELECT id, name, email, password_hash, role, admin_approved, created_at
     FROM users
     WHERE email = ?
-  `).get(email);
+  `, email);
 
   if (!user) {
     return null;
@@ -161,7 +162,7 @@ export const loginUser = async ({ email, password }) => {
     token,
     refreshToken: refreshSession.refreshToken,
     expiresAt: refreshSession.expiresAt,
-    user: getPublicProfile(user.id),
+    user: await getPublicProfile(user.id),
   };
 };
 
@@ -177,11 +178,11 @@ export const refreshAuthSession = async (refreshToken) => {
     throw error;
   }
 
-  const user = db.prepare(`
+  const user = await getRow(db, `
     SELECT id, name, email, role, admin_approved, created_at
     FROM users
     WHERE id = ?
-  `).get(rotatedSession.userId);
+  `, rotatedSession.userId);
 
   if (!user) {
     await revokeRefreshTokenSession(rotatedSession.refreshToken);
@@ -199,7 +200,7 @@ export const refreshAuthSession = async (refreshToken) => {
     token,
     refreshToken: rotatedSession.refreshToken,
     expiresAt: rotatedSession.expiresAt,
-    user: getPublicProfile(user.id),
+    user: await getPublicProfile(user.id),
   };
 };
 
@@ -212,11 +213,11 @@ export const logoutAuthSession = async (refreshToken) => {
 };
 
 export const updateUserProfile = async (userId, updates) => {
-  const existing = db.prepare(`
+  const existing = await getRow(db, `
     SELECT *
     FROM users
     WHERE id = ?
-  `).get(userId);
+  `, userId);
 
   if (!existing) {
     return null;
@@ -274,7 +275,7 @@ export const updateUserProfile = async (userId, updates) => {
   }
 
   try {
-    db.prepare(`
+    await runStatement(db, `
       UPDATE users
       SET
         name = ?,
@@ -287,7 +288,7 @@ export const updateUserProfile = async (userId, updates) => {
         administrative_designation = ?,
         profile_image = ?
       WHERE id = ?
-    `).run(
+    `,
       allowedFields.name,
       allowedFields.email,
       allowedFields.contact_number,
@@ -300,7 +301,7 @@ export const updateUserProfile = async (userId, updates) => {
       userId
     );
   } catch (error) {
-    if (error.code === 'SQLITE_CONSTRAINT_UNIQUE') {
+    if (isUniqueConstraintError(error)) {
       throw new DuplicateEmailError();
     }
     throw error;
@@ -322,11 +323,11 @@ export const changeUserPassword = async (
     throw new Error('INVALID_PASSWORD_CHANGE');
   }
 
-  const user = db.prepare(`
+  const user = await getRow(db, `
     SELECT id, password_hash
     FROM users
     WHERE id = ?
-  `).get(userId);
+  `, userId);
 
   if (!user) {
     return null;
@@ -338,17 +339,17 @@ export const changeUserPassword = async (
   }
 
   const passwordHash = await hashPassword(newPassword);
-  db.prepare(`
+  await runStatement(db, `
     UPDATE users
     SET password_hash = ?
     WHERE id = ?
-  `).run(passwordHash, userId);
+  `, passwordHash, userId);
 
-  db.prepare(`
+  await runStatement(db, `
     UPDATE refresh_tokens
     SET revoked_at = COALESCE(revoked_at, ?)
     WHERE user_id = ? AND revoked_at IS NULL
-  `).run(new Date().toISOString(), userId);
+  `, new Date().toISOString(), userId);
 
   return true;
 };

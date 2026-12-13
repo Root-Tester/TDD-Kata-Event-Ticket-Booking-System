@@ -5,7 +5,8 @@
 - `frontend/`: React application built with Vite and Tailwind CSS. Route selection is handled by the existing app shell. API calls use the shared request/auth context.
 - `backend/src/app.js`: Express app, JSON request parsing, allowed-origin CORS handling, and API router mounting.
 - `backend/src/modules/`: authentication, event, booking, and platform routes/services.
-- `backend/src/database/`: SQLite connection, schema creation/migrations, and seed scripts.
+- `backend/src/database/`: SQLite connection and schema migration for local/test runs, plus Turso/libSQL connection, schema initialization, and seed scripts for deployment.
+- Root `app.js`, `vercel.json`, and the Vite output configuration provide a single-origin Vercel deployment: `/api/*` reaches Express and `public/` holds the frontend bundle.
 - `backend/src/middleware/auth.middleware.js`: token authentication and current-database-role permission checks.
 
 The frontend dev server runs on Vite's default `http://localhost:5173` and proxies `/api` to the backend at `http://localhost:4000`. Backend environment variables and the separate-terminal startup steps are documented in the root [README](../README.md). Backend tests use Node's built-in test runner and Supertest; frontend tests use Vitest and React Testing Library.
@@ -71,7 +72,7 @@ Event reads join the event's `organiser_id` with the user profile to include pos
 
 ## Persistent data
 
-The database file is kept under `backend/.data/`. Core tables include:
+Local development and tests use a SQLite file under `backend/.data/`. Vercel deployments use the external Turso/libSQL database configured with `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`; Vercel's function filesystem is not persistent storage. Remote schema creation is idempotent and runs during API initialization. Core tables include:
 
 - `users`: credentials (bcrypt hash), role, contact/profile fields, and organiser/admin-specific profile fields.
 - `events`: event code, owner, title, venue, category, ISO date-time, ticket price in paise, inventory, moderation status, image URL/data URL, and optional description.
@@ -79,11 +80,11 @@ The database file is kept under `backend/.data/`. Core tables include:
 - `refresh_tokens`: hashed refresh token, token family, expiry, use, and revocation timestamps.
 - `event_reports` and `audit_logs`: submitted reports and platform moderation history.
 
-Schema initialization uses additive `ALTER TABLE` operations for event ownership, moderation status, artwork, and descriptions. It does not reset the database.
+The SQLite schema uses additive `ALTER TABLE` operations for event ownership, moderation status, artwork, and descriptions. Turso initialization creates the current schema with `CREATE TABLE IF NOT EXISTS`; it does not migrate local SQLite data or older Turso schema versions.
 
 ## Session behavior
 
-The frontend keeps the short-lived access JWT in React memory. The server sets an HttpOnly, SameSite=Lax refresh cookie scoped to `/api/auth`; only the token hash is persisted. Refresh rotates token records and detects replay of previously used tokens. Logout revokes the session. The API reloads the user's current role from SQLite rather than trusting a role claim in an old JWT.
+The frontend keeps the short-lived access JWT in React memory. The server sets an HttpOnly, SameSite=Lax refresh cookie scoped to `/api/auth`; only the token hash is persisted. Refresh rotates token records and detects replay of previously used tokens. Logout revokes the session. The API reloads the user's current role from the configured database rather than trusting a role claim in an old JWT.
 
 ## Test inventory and latest result
 
@@ -92,4 +93,4 @@ The frontend keeps the short-lived access JWT in React memory. The server sets a
 - Frontend static checks: ESLint.
 - Production frontend bundle: Vite build.
 
-Latest recorded full suite: 331 backend tests passed, 0 failed; 46 frontend tests passed, 0 failed. Frontend lint and production build also passed in the same implementation verification. See [TEST_REPORT.md](TEST_REPORT.md) for run details and test scope.
+Latest recorded full suite: 331 backend tests passed, 0 failed; 46 frontend tests passed, 0 failed. Frontend lint and the root production build also passed in the same verification. These checks exercised the local SQLite development/test configuration; they did not connect to a live Turso database or deploy to Vercel. See [TEST_REPORT.md](TEST_REPORT.md) for run details and limits.

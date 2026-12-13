@@ -7,7 +7,7 @@ import {
 
 const router = Router();
 
-router.get('/me', authenticate, (req, res) => {
+router.get('/me', authenticate, async (req, res) => {
   if (req.user.role !== 'customer') {
     return res.status(403).json({
       success: false,
@@ -16,7 +16,7 @@ router.get('/me', authenticate, (req, res) => {
   }
 
   try {
-    const bookings = getBookingsForUser(req.user.id);
+    const bookings = await getBookingsForUser(req.user.id);
     return res.status(200).json({
       success: true,
       bookings,
@@ -30,7 +30,7 @@ router.get('/me', authenticate, (req, res) => {
   }
 });
 
-router.post('/:id/cancel', authenticate, (req, res) => {
+router.post('/:id/cancel', authenticate, async (req, res) => {
   if (req.user.role !== 'customer') {
     return res.status(403).json({
       success: false,
@@ -54,7 +54,7 @@ router.post('/:id/cancel', authenticate, (req, res) => {
   }
 
   try {
-    const booking = cancelBooking(bookingId, req.user.id);
+    const booking = await cancelBooking(bookingId, req.user.id);
     return res.status(200).json({
       success: true,
       booking,

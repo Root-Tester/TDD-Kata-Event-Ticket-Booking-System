@@ -1,5 +1,6 @@
 import { verifyAuthToken } from '../config/jwt.js';
 import db from '../database/init.js';
+import { getRow } from '../database/query.js';
 
 const sendUnauthorized = (res) => {
   return res.status(401).json({
@@ -8,7 +9,7 @@ const sendUnauthorized = (res) => {
   });
 };
 
-export const authenticate = (req, res, next) => {
+export const authenticate = async (req, res, next) => {
   const authorization = req.get('Authorization');
   const match = typeof authorization === 'string'
     ? /^Bearer ([^\s]+)$/.exec(authorization)
@@ -34,7 +35,7 @@ export const authenticate = (req, res, next) => {
     return sendUnauthorized(res);
   }
 
-  const user = db.prepare(`
+  const user = await getRow(db, `
     SELECT
       id,
       name,
@@ -51,7 +52,7 @@ export const authenticate = (req, res, next) => {
       created_at
     FROM users
     WHERE id = ?
-  `).get(payload.id);
+  `, payload.id);
 
   if (!user) {
     return sendUnauthorized(res);
@@ -66,7 +67,7 @@ export const authenticate = (req, res, next) => {
   return next();
 };
 
-export const optionallyAuthenticate = (req, res, next) => {
+export const optionallyAuthenticate = async (req, res, next) => {
   const authorization = req.get('Authorization');
   const match = typeof authorization === 'string'
     ? /^Bearer ([^\s]+)$/.exec(authorization)
@@ -87,7 +88,7 @@ export const optionallyAuthenticate = (req, res, next) => {
       return next();
     }
 
-    const user = db.prepare(`
+    const user = await getRow(db, `
       SELECT
         id,
         name,
@@ -104,7 +105,7 @@ export const optionallyAuthenticate = (req, res, next) => {
         created_at
       FROM users
       WHERE id = ?
-    `).get(payload.id);
+    `, payload.id);
 
     if (user) {
       const { admin_approved: _adminApproved, ...safeUser } = user;
