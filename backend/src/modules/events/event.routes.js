@@ -43,6 +43,13 @@ const eventFields = [
   'available_seats',
 ];
 const EVENT_TEMPLATE_IMAGES = new Set([
+  '/images/eventsphere/music_category_icon.webp',
+  '/images/eventsphere/conference_category_icon.webp',
+  '/images/eventsphere/workshop_category_icon.webp',
+  '/images/eventsphere/theatre_category_icon.webp',
+  '/images/eventsphere/sports_category_icon.webp',
+  '/images/eventsphere/festival_category_icon.webp',
+  '/images/eventsphere/eventsphere_concert_hero_concept.webp',
   '/images/eventsphere/music_category_icon.png',
   '/images/eventsphere/conference_category_icon.png',
   '/images/eventsphere/workshop_category_icon.png',

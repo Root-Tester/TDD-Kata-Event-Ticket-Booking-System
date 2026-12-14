@@ -167,7 +167,7 @@ test('platform analytics counts published events without a SQL quoting error', a
 });
 
 test('event artwork accepts a built-in template or small uploaded image and persists it', async () => {
-  const template = '/images/eventsphere/music_category_icon.png';
+  const template = '/images/eventsphere/music_category_icon.webp';
   const uploaded = 'data:image/png;base64,aGVsbG8=';
   const templateResponse = await request(app)
     .post('/api/events')
@@ -179,6 +179,14 @@ test('event artwork accepts a built-in template or small uploaded image and pers
   const details = await request(app).get(`/api/events/${templateResponse.body.event.id}`);
   assert.equal(details.body.event.description, 'A welcoming event for music fans.');
   assert.equal(db.prepare('SELECT image_url FROM events WHERE id = ?').get(templateResponse.body.event.id).image_url, template);
+
+  const legacyTemplate = '/images/eventsphere/music_category_icon.png';
+  const legacyTemplateResponse = await request(app)
+    .post('/api/events')
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ ...validEvent(), name: 'Legacy Artwork Event', image_url: legacyTemplate });
+  assert.equal(legacyTemplateResponse.status, 201);
+  assert.equal(legacyTemplateResponse.body.event.image_url, legacyTemplate);
 
   const uploadResponse = await request(app)
     .post('/api/events')

@@ -117,7 +117,7 @@ describe('Administrator frontend flows', () => {
           expect(payload).not.toHaveProperty('event_code');
           expect(payload.name).toBe('Created Conference');
           expect(payload.category).toBe('Technology');
-          expect(payload.image_url).toBe('/images/eventsphere/conference_category_icon.png');
+          expect(payload.image_url).toBe('/images/eventsphere/conference_category_icon.webp');
           expect(payload.ticket_price).toBe(50000);
           expect(payload.description).toContain('hands-on sessions');
           return jsonResponse(201, {

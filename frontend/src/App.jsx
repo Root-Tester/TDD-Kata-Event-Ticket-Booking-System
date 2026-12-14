@@ -12,26 +12,26 @@ const EVENT_CATEGORIES = [
   'Fitness', 'Music', 'Networking', 'Sports', 'Technology', 'Theatre', 'Workshop', 'Other',
 ];
 const CATEGORY_IMAGES = {
-  Art: '/images/eventsphere/theatre_category_icon.png',
-  Business: '/images/eventsphere/conference_category_icon.png',
-  Charity: '/images/eventsphere/festival_category_icon.png',
-  Comedy: '/images/eventsphere/theatre_category_icon.png',
-  Community: '/images/eventsphere/festival_category_icon.png',
-  Concert: '/images/eventsphere/music_category_icon.png',
-  Conference: '/images/eventsphere/conference_category_icon.png',
-  Dance: '/images/eventsphere/music_category_icon.png',
-  Education: '/images/eventsphere/workshop_category_icon.png',
-  Family: '/images/eventsphere/festival_category_icon.png',
-  Festival: '/images/eventsphere/festival_category_icon.png',
-  Film: '/images/eventsphere/theatre_category_icon.png',
-  'Food & Drink': '/images/eventsphere/festival_category_icon.png',
-  Fitness: '/images/eventsphere/sports_category_icon.png',
-  Music: '/images/eventsphere/music_category_icon.png',
-  Networking: '/images/eventsphere/conference_category_icon.png',
-  Sports: '/images/eventsphere/sports_category_icon.png',
-  Technology: '/images/eventsphere/workshop_category_icon.png',
-  Theatre: '/images/eventsphere/theatre_category_icon.png',
-  Workshop: '/images/eventsphere/workshop_category_icon.png',
+  Art: '/images/eventsphere/theatre_category_icon.webp',
+  Business: '/images/eventsphere/conference_category_icon.webp',
+  Charity: '/images/eventsphere/festival_category_icon.webp',
+  Comedy: '/images/eventsphere/theatre_category_icon.webp',
+  Community: '/images/eventsphere/festival_category_icon.webp',
+  Concert: '/images/eventsphere/music_category_icon.webp',
+  Conference: '/images/eventsphere/conference_category_icon.webp',
+  Dance: '/images/eventsphere/music_category_icon.webp',
+  Education: '/images/eventsphere/workshop_category_icon.webp',
+  Family: '/images/eventsphere/festival_category_icon.webp',
+  Festival: '/images/eventsphere/festival_category_icon.webp',
+  Film: '/images/eventsphere/theatre_category_icon.webp',
+  'Food & Drink': '/images/eventsphere/festival_category_icon.webp',
+  Fitness: '/images/eventsphere/sports_category_icon.webp',
+  Music: '/images/eventsphere/music_category_icon.webp',
+  Networking: '/images/eventsphere/conference_category_icon.webp',
+  Sports: '/images/eventsphere/sports_category_icon.webp',
+  Technology: '/images/eventsphere/workshop_category_icon.webp',
+  Theatre: '/images/eventsphere/theatre_category_icon.webp',
+  Workshop: '/images/eventsphere/workshop_category_icon.webp',
 };
 const EVENT_IMAGE_TEMPLATES = [
   { label:'Music & concerts', path:CATEGORY_IMAGES.Music },
@@ -40,9 +40,19 @@ const EVENT_IMAGE_TEMPLATES = [
   { label:'Theatre & comedy', path:CATEGORY_IMAGES.Theatre },
   { label:'Sports', path:CATEGORY_IMAGES.Sports },
   { label:'Festivals', path:CATEGORY_IMAGES.Festival },
-  { label:'Concert banner', path:'/images/eventsphere/eventsphere_concert_hero_concept.png' },
+  { label:'Concert banner', path:'/images/eventsphere/eventsphere_concert_hero_concept.webp' },
 ];
-const eventImage = (event) => event.image_url || CATEGORY_IMAGES[event.category] || '/images/eventsphere/eventsphere_concert_hero_concept.png';
+const optimizedStaticEventImage = (imageUrl) => (
+  typeof imageUrl === 'string' &&
+  imageUrl.startsWith('/images/eventsphere/') &&
+  imageUrl.endsWith('.png')
+    ? `${imageUrl.slice(0, -4)}.webp`
+    : imageUrl
+);
+const eventImage = (event) => optimizedStaticEventImage(
+  event.image_url || CATEGORY_IMAGES[event.category] ||
+  '/images/eventsphere/eventsphere_concert_hero_concept.webp'
+);
 
 const extractValidationError = (result, fallback) => {
   const fieldErrors = result?.errors?.fieldErrors;
@@ -180,15 +190,15 @@ function LandingPage({ navigate }) {
           </button>
             </div>
           </div>
-          <img src="/images/eventsphere/eventsphere_concert_hero_concept.png" alt="A crowd enjoying a live concert beneath violet stage lights" className="w-full rounded-2xl border border-indigo-300/20 object-cover shadow-2xl shadow-indigo-950/40" />
+          <img src="/images/eventsphere/eventsphere_concert_hero_concept.webp" alt="A crowd enjoying a live concert beneath violet stage lights" width="645" height="168" fetchPriority="high" className="h-auto w-full rounded-2xl border border-indigo-300/20 object-cover shadow-2xl shadow-indigo-950/40" />
         </div>
       </section>
       <FeaturedEvents navigate={navigate} />
       <section className="mx-auto mt-14 max-w-6xl">
         <div className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-sm font-semibold uppercase tracking-widest text-indigo-300">Explore by interest</p><h2 className="mt-2 text-2xl font-bold text-white">What are you in the mood for?</h2></div><button onClick={() => navigate('/events')} className="text-sm font-semibold text-indigo-300 hover:text-white">Browse all events →</button></div>
-        <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">{[['Music','music'],['Conference','conference'],['Workshop','workshop'],['Theatre','theatre'],['Sports','sports'],['Festival','festival']].map(([label, file]) => <button key={file} onClick={() => navigate('/events')} className="group rounded-2xl border border-slate-800 bg-slate-900 p-4 text-center transition hover:-translate-y-1 hover:border-indigo-500"><img src={`/images/eventsphere/${file}_category_icon.png`} alt="" className="mx-auto h-16 w-16 object-contain"/><span className="mt-3 block font-semibold text-white">{label}</span></button>)}</div>
+        <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">{[['Music','music'],['Conference','conference'],['Workshop','workshop'],['Theatre','theatre'],['Sports','sports'],['Festival','festival']].map(([label, file]) => <button key={file} onClick={() => navigate('/events')} className="group rounded-2xl border border-slate-800 bg-slate-900 p-4 text-center transition hover:-translate-y-1 hover:border-indigo-500"><img src={`/images/eventsphere/${file}_category_icon.webp`} alt="" width="112" height="110" className="mx-auto h-16 w-16 object-contain"/><span className="mt-3 block font-semibold text-white">{label}</span></button>)}</div>
       </section>
-      <section className="mx-auto mt-14 grid max-w-6xl gap-4 md:grid-cols-3">{[['customer','Your next great night out','Find events and manage tickets in one place.'],['organiser','Bring your event to life','Create events, manage capacity and see bookings.'],['admin','Keep the platform running smoothly','Support safe and reliable event operations.']].map(([role,title,desc]) => <article key={role} className="flex items-center gap-4 rounded-2xl border border-slate-800 bg-slate-900 p-5"><img src={`/images/eventsphere/${role}_illustration.png`} alt="" className="h-20 w-20 shrink-0 object-contain"/><div><h3 className="font-bold text-white">{title}</h3><p className="mt-1 text-sm text-slate-400">{desc}</p></div></article>)}</section>
+      <section className="mx-auto mt-14 grid max-w-6xl gap-4 md:grid-cols-3">{[['customer','Your next great night out','Find events and manage tickets in one place.'],['organiser','Bring your event to life','Create events, manage capacity and see bookings.'],['admin','Keep the platform running smoothly','Support safe and reliable event operations.']].map(([role,title,desc]) => <article key={role} className="flex items-center gap-4 rounded-2xl border border-slate-800 bg-slate-900 p-5"><img src={`/images/eventsphere/${role}_illustration.webp`} alt="" width="155" height="160" className="h-20 w-20 shrink-0 object-contain"/><div><h3 className="font-bold text-white">{title}</h3><p className="mt-1 text-sm text-slate-400">{desc}</p></div></article>)}</section>
     </main>
   );
 }
@@ -224,7 +234,7 @@ function FeaturedEvents({ navigate }) {
       <div className="mt-5 grid gap-4 md:grid-cols-3">
         {events.map((event) => (
           <article key={event.id} className="group overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 transition hover:-translate-y-1 hover:border-indigo-500/60">
-            <img src={eventImage(event)} alt={`${event.category} event artwork`} className="h-40 w-full object-cover transition duration-300 group-hover:scale-[1.02]" />
+            <img src={eventImage(event)} alt={`${event.category} event artwork`} width="640" height="360" loading="lazy" className="h-40 w-full object-cover transition duration-300 group-hover:scale-[1.02]" />
             <div className="p-5"><p className="text-xs font-semibold uppercase tracking-wide text-indigo-300">{event.category}</p>
             <h3 className="mt-2 text-lg font-bold text-white">{event.name}</h3>
             <p className="mt-2 text-sm text-slate-400">{event.venue}</p>
@@ -323,7 +333,7 @@ function AuthPage({ mode, navigate }) {
     <main className="flex flex-1 items-center bg-slate-950 px-4 py-8 text-slate-100 sm:px-6 sm:py-12">
       <section className="mx-auto grid w-full max-w-5xl overflow-hidden rounded-3xl border border-slate-800 bg-slate-900 shadow-2xl shadow-black/30 md:grid-cols-[0.82fr_1.18fr]">
         <aside className="auth-visual relative flex min-h-48 flex-col justify-end overflow-hidden bg-gradient-to-br from-indigo-950 via-violet-950 to-slate-950 p-6 sm:p-9 md:min-h-full">
-          <img src="/images/eventsphere/eventsphere_concert_hero_concept.png" alt="" className="absolute inset-0 h-full w-full object-cover opacity-30 mix-blend-screen" />
+          <img src="/images/eventsphere/eventsphere_concert_hero_concept.webp" alt="" width="645" height="168" className="absolute inset-0 h-full w-full object-cover opacity-30 mix-blend-screen" />
           <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/25 to-indigo-950/10" />
           <div className="relative"><p className="text-xs font-bold uppercase tracking-[0.2em] text-indigo-200">Discover · Book · Attend</p><h2 className="mt-3 max-w-sm text-2xl font-extrabold text-white sm:text-3xl">Make room for a great experience.</h2><p className="mt-3 max-w-sm text-sm leading-6 text-slate-200">Find the events you love and keep your plans together in one place.</p></div>
         </aside>
@@ -464,7 +474,7 @@ function BrowseEventsPage({ navigate }) {
     <main className="flex-1 bg-slate-950 px-4 py-8 text-slate-100 sm:px-6 sm:py-12">
       <div className="mx-auto max-w-7xl">
         <div className="relative overflow-hidden rounded-3xl border border-indigo-400/20 bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950 p-7 sm:p-9">
-          <div className="browse-hero-art absolute inset-y-0 right-0 hidden w-2/5 bg-cover bg-center opacity-30 lg:block" style={{ backgroundImage: "url('/images/eventsphere/eventsphere_concert_hero_concept.png')" }} aria-hidden="true" />
+          <div className="browse-hero-art absolute inset-y-0 right-0 hidden w-2/5 bg-cover bg-center opacity-30 lg:block" style={{ backgroundImage: "url('/images/eventsphere/eventsphere_concert_hero_concept.webp')" }} aria-hidden="true" />
           <div className="relative"><p className="text-sm font-semibold uppercase tracking-[0.18em] text-indigo-300">Make a plan worth remembering</p><h1 className="mt-2 text-3xl font-bold text-white sm:text-4xl">Find your next event</h1><p className="mt-3 max-w-xl text-slate-300">Explore upcoming experiences, from live music to hands-on workshops.</p></div>
         </div>
         <form onSubmit={submit} className="mt-6 grid gap-4 rounded-2xl border border-slate-800 bg-slate-900/90 p-5 shadow-xl shadow-black/10 md:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_auto]">
@@ -494,7 +504,7 @@ function BrowseEventsPage({ navigate }) {
         <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {events.map((event) => (
             <article key={event.id} className="group overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-lg shadow-black/10 transition duration-200 hover:-translate-y-1 hover:border-indigo-500/60 hover:shadow-xl hover:shadow-indigo-950/30">
-              <div className="relative h-48 overflow-hidden bg-slate-800"><img src={eventImage(event)} alt={`${event.category} event artwork`} className="h-full w-full object-cover transition duration-500 group-hover:scale-105"/><span className="absolute left-4 top-4 rounded-full border border-white/20 bg-slate-950/75 px-3 py-1 text-xs font-semibold text-white backdrop-blur">{event.category}</span><span className="absolute bottom-3 left-4 rounded-lg bg-white px-3 py-2 text-center text-slate-900 shadow"><span className="block text-xs font-semibold uppercase text-indigo-600">{new Date(event.date_time).toLocaleDateString([], {month:'short'})}</span><span className="block text-xl font-bold leading-5">{new Date(event.date_time).getDate()}</span></span></div>
+              <div className="relative h-48 overflow-hidden bg-slate-800"><img src={eventImage(event)} alt={`${event.category} event artwork`} width="640" height="360" loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105"/><span className="absolute left-4 top-4 rounded-full border border-white/20 bg-slate-950/75 px-3 py-1 text-xs font-semibold text-white backdrop-blur">{event.category}</span><span className="absolute bottom-3 left-4 rounded-lg bg-white px-3 py-2 text-center text-slate-900 shadow"><span className="block text-xs font-semibold uppercase text-indigo-600">{new Date(event.date_time).toLocaleDateString([], {month:'short'})}</span><span className="block text-xl font-bold leading-5">{new Date(event.date_time).getDate()}</span></span></div>
               <div className="p-5"><h3 className="line-clamp-1 text-xl font-bold text-white">{event.name}</h3><p className="mt-2 flex items-center gap-2 text-sm text-slate-400"><span aria-hidden="true">⌖</span><span className="line-clamp-1">{event.venue}</span></p><p className="mt-1 text-sm text-slate-300">{formatDate(event.date_time)}</p>{event.description && <p className="mt-3 line-clamp-2 text-sm leading-relaxed text-slate-400">{event.description}</p>}<div className="mt-5 flex items-center justify-between border-t border-slate-800 pt-4"><div><span className="block text-xs text-slate-400">Price per ticket</span><span className="font-bold text-white">{formatPrice(event.ticket_price)}</span></div><button type="button" onClick={() => navigate(`/events/${event.id}`)} className="rounded-lg bg-indigo-500 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-400">View event <span aria-hidden="true">→</span></button></div></div>
               {event.poster_name && <div className="border-t border-slate-800 px-5 py-3 text-sm"><p className="font-semibold text-slate-200">Posted by {event.poster_name}</p>{event.poster_organisation_name && <p className="mt-1 text-slate-400">{event.poster_organisation_name}</p>}{event.poster_email && <a className="mt-1 block break-all text-indigo-300 hover:text-indigo-200" href={`mailto:${event.poster_email}`}>{event.poster_email}</a>}{event.poster_contact_number && <a className="mt-1 block text-indigo-300 hover:text-indigo-200" href={`tel:${event.poster_contact_number}`}>{event.poster_contact_number}</a>}</div>}
             </article>
@@ -582,7 +592,7 @@ function EventDetailsPage({ eventId, navigate }) {
   return (
     <main className="min-w-0 flex-1 bg-slate-950 px-4 py-8 text-slate-100 sm:px-6 sm:py-10">
       <section className="mx-auto w-full max-w-5xl overflow-hidden rounded-3xl border border-slate-800 bg-slate-900 shadow-2xl shadow-black/20">
-        <div className="event-artwork-banner relative h-56 sm:h-96"><img src={eventImage(event)} alt={`${event.category} event artwork`} className="h-full w-full object-cover"/><div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/10 to-transparent"/><div className="absolute bottom-6 left-6 right-6 sm:left-10"><p className="inline-flex rounded-full border border-white/20 bg-slate-950/60 px-3 py-1 text-sm font-semibold text-indigo-200 backdrop-blur">{event.category}</p><h1 className="mt-3 max-w-4xl break-words text-3xl font-extrabold text-white sm:text-4xl lg:text-5xl">{event.name}</h1></div></div>
+        <div className="event-artwork-banner relative h-56 sm:h-96"><img src={eventImage(event)} alt={`${event.category} event artwork`} width="1200" height="630" fetchPriority="high" className="h-full w-full object-cover"/><div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/10 to-transparent"/><div className="absolute bottom-6 left-6 right-6 sm:left-10"><p className="inline-flex rounded-full border border-white/20 bg-slate-950/60 px-3 py-1 text-sm font-semibold text-indigo-200 backdrop-blur">{event.category}</p><h1 className="mt-3 max-w-4xl break-words text-3xl font-extrabold text-white sm:text-4xl lg:text-5xl">{event.name}</h1></div></div>
         <div className="p-6 sm:p-10">
         <div className="mt-6 grid min-w-0 grid-cols-1 gap-8 md:grid-cols-[minmax(0,1fr)_280px]">
           <div className="min-w-0 space-y-3 text-slate-300">
@@ -829,7 +839,7 @@ function CustomerDashboard({ navigate }) {
                 <div className="mt-4 space-y-4">
                   {upcoming.map((booking) => (
                     <article key={booking.id} className="group rounded-2xl border border-slate-800 bg-slate-900 p-5 shadow-lg shadow-black/10 transition hover:border-indigo-500/40">
-                      <div className="flex gap-4"><img src={eventImage(booking.event)} alt="" className="h-20 w-24 shrink-0 rounded-xl object-cover"/><div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-wide text-indigo-300">{booking.event.category}</p><h3 className="mt-1 truncate font-bold text-white">{booking.event.name}</h3><p className="mt-2 text-sm text-slate-300">{formatDate(booking.event.date_time)}</p><p className="mt-1 text-xs text-slate-400">{booking.quantity} ticket(s) · {formatPrice(booking.total_price)}</p></div></div>
+                      <div className="flex gap-4"><img src={eventImage(booking.event)} alt="" width="96" height="80" loading="lazy" className="h-20 w-24 shrink-0 rounded-xl object-cover"/><div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-wide text-indigo-300">{booking.event.category}</p><h3 className="mt-1 truncate font-bold text-white">{booking.event.name}</h3><p className="mt-2 text-sm text-slate-300">{formatDate(booking.event.date_time)}</p><p className="mt-1 text-xs text-slate-400">{booking.quantity} ticket(s) · {formatPrice(booking.total_price)}</p></div></div>
                       <button type="button" disabled={pendingId === booking.id} onClick={() => cancelBooking(booking.id)} className="mt-4 rounded-lg border border-red-700/70 px-3 py-2 text-sm font-semibold text-red-200 transition hover:bg-red-950/40 disabled:opacity-60">
                         {pendingId === booking.id ? 'Cancelling...' : 'Cancel booking'}
                       </button>
@@ -1203,8 +1213,8 @@ function AdminDashboard({ navigate, embedded = false }) {
             <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 id="event-artwork-title" className="font-semibold text-white">Event artwork <span className="font-normal text-slate-400">(optional)</span></h3><p className="mt-1 text-xs text-slate-400">Choose a suggested design or upload your own PNG, JPEG, or WebP (up to 1.3 MB).</p></div>
               <label htmlFor="event-image-upload" className="cursor-pointer rounded-lg border border-indigo-400/50 px-4 py-2 text-sm font-semibold text-indigo-200 transition hover:bg-indigo-500/10">Upload image</label><input id="event-image-upload" type="file" accept="image/png,image/jpeg,image/webp" onChange={uploadEventImage} className="sr-only" />
             </div>
-            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">{[...EVENT_IMAGE_TEMPLATES].sort((a,b)=>Number(b.label.toLowerCase().includes(categorySelection.toLowerCase()))-Number(a.label.toLowerCase().includes(categorySelection.toLowerCase()))).map((template)=><button key={template.path} type="button" onClick={()=>setForm((current)=>({...current,image_url:template.path}))} aria-pressed={form.image_url===template.path} className={`overflow-hidden rounded-lg border text-left transition hover:border-indigo-400 ${form.image_url===template.path?'border-indigo-400 ring-2 ring-indigo-400/50':'border-slate-700'}`}><img src={template.path} alt={`${template.label} template preview`} className="h-20 w-full bg-slate-800 object-cover"/><span className="block truncate px-2 py-2 text-xs text-slate-300">{template.label}</span></button>)}</div>
-            {form.image_url && <div className="mt-4 flex items-center gap-3"><img src={form.image_url} alt="Selected event artwork preview" className="h-20 w-32 rounded-lg object-cover"/><button type="button" onClick={()=>setForm((current)=>({...current,image_url:null}))} className="text-sm text-slate-300 underline hover:text-white">Remove artwork</button></div>}
+            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">{[...EVENT_IMAGE_TEMPLATES].sort((a,b)=>Number(b.label.toLowerCase().includes(categorySelection.toLowerCase()))-Number(a.label.toLowerCase().includes(categorySelection.toLowerCase()))).map((template)=><button key={template.path} type="button" onClick={()=>setForm((current)=>({...current,image_url:template.path}))} aria-pressed={form.image_url===template.path} className={`overflow-hidden rounded-lg border text-left transition hover:border-indigo-400 ${form.image_url===template.path?'border-indigo-400 ring-2 ring-indigo-400/50':'border-slate-700'}`}><img src={template.path} alt={`${template.label} template preview`} width="320" height="80" loading="lazy" className="h-20 w-full bg-slate-800 object-cover"/><span className="block truncate px-2 py-2 text-xs text-slate-300">{template.label}</span></button>)}</div>
+            {form.image_url && <div className="mt-4 flex items-center gap-3"><img src={optimizedStaticEventImage(form.image_url)} alt="Selected event artwork preview" width="128" height="80" className="h-20 w-32 rounded-lg object-cover"/><button type="button" onClick={()=>setForm((current)=>({...current,image_url:null}))} className="text-sm text-slate-300 underline hover:text-white">Remove artwork</button></div>}
           </section>
           <div>
             <label htmlFor="admin-date" className="mb-2 block text-sm font-semibold">Event date</label>
@@ -1239,7 +1249,7 @@ function AdminDashboard({ navigate, embedded = false }) {
             {events.map((event) => (
               <article key={event.id} className="rounded-2xl border border-slate-800 bg-slate-900 p-5 shadow-lg shadow-black/10 transition hover:border-indigo-500/30">
                 <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                  <div className="flex min-w-0 items-center gap-4"><img src={eventImage(event)} alt="" className="h-20 w-24 shrink-0 rounded-xl object-cover sm:h-24 sm:w-32"/><div className="min-w-0">
+                  <div className="flex min-w-0 items-center gap-4"><img src={eventImage(event)} alt="" width="128" height="96" loading="lazy" className="h-20 w-24 shrink-0 rounded-xl object-cover sm:h-24 sm:w-32"/><div className="min-w-0">
                     <p className="text-xs uppercase tracking-wide text-indigo-300">{started(event) ? 'Past' : 'Upcoming'} · {event.category}</p>
                     <h2 className="mt-1 break-words text-xl font-bold text-white">{event.name}</h2>
                     <p className="mt-1 text-sm text-slate-400">{event.venue} · {formatDate(event.date_time)}</p>
