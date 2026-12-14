@@ -5,7 +5,7 @@ export const getRow = (database, sql, ...args) => {
     return database.prepare(sql).get(...args);
   }
 
-  return database.execute(sql, args).then((result) => result.rows[0]);
+  return database.execute({ sql, args }).then((result) => result.rows[0]);
 };
 
 export const getRows = (database, sql, ...args) => {
@@ -13,7 +13,7 @@ export const getRows = (database, sql, ...args) => {
     return database.prepare(sql).all(...args);
   }
 
-  return database.execute(sql, args).then((result) => result.rows);
+  return database.execute({ sql, args }).then((result) => result.rows);
 };
 
 export const runStatement = (database, sql, ...args) => {
@@ -21,7 +21,7 @@ export const runStatement = (database, sql, ...args) => {
     return database.prepare(sql).run(...args);
   }
 
-  return database.execute(sql, args).then((result) => ({
+  return database.execute({ sql, args }).then((result) => ({
     changes: Number(result.rowsAffected ?? 0),
     lastInsertRowid: result.lastInsertRowid === undefined
       ? undefined
