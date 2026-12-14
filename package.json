@@ -18,5 +18,8 @@
     "test:backend": "npm test --workspace backend",
     "test:frontend": "npm test --workspace frontend",
     "lint": "npm run lint --workspace frontend"
+  },
+  "allowScripts": {
+    "better-sqlite3@13.2.0": true
   }
 }

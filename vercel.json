@@ -1,8 +1,8 @@
 {
   "version": 2,
   "framework": "express",
-  "installCommand": "npm install --include=optional",
-  "buildCommand": "npm run build",
+  "installCommand": "node ./scripts/vercel-npm.js install --include=optional",
+  "buildCommand": "node ./scripts/vercel-npm.js run build",
   "functions": {
     "app.js": {
       "includeFiles": "public/**"
