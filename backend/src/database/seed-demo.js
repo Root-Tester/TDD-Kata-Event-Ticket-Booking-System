@@ -1,9 +1,15 @@
 import 'dotenv/config';
 import db from './init.js';
+import { isRemoteDatabase } from './connection.js';
 import { seedAdmin, seedDemoEvent } from './seed.js';
 
 if (process.env.NODE_ENV === 'production') {
   console.error('[seed-demo] Refusing to seed demo event in production.');
+  process.exit(1);
+}
+
+if (isRemoteDatabase(db)) {
+  console.error('[seed-demo] Refusing to add demo data to the shared remote database.');
   process.exit(1);
 }
 

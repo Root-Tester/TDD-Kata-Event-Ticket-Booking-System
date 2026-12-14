@@ -4,7 +4,7 @@
 
 EventSphere is a web application for publishing local events and booking tickets. Visitors can discover upcoming events, search by event details, and read event information. Customers can create accounts, book a quantity of tickets, track their bookings, and cancel eligible bookings before an event begins. Organisers publish events, maintain their event inventory, and see bookings for their own events. Event pages and cards identify the person who posted the event and show the poster's public contact details.
 
-The application is a learning-oriented full-stack project named **TDD Kata: Event Ticket Booking System**. The visible product name is **EventSphere**. The React application is the browser UI; an Express API enforces authentication, validation, permissions, bookings, and persistence. Local development uses SQLite; Vercel deployments use Turso/libSQL for durable storage.
+The application is a learning-oriented full-stack project named **TDD Kata: Event Ticket Booking System**. The visible product name is **EventSphere**. The React application is the browser UI; an Express API enforces authentication, validation, permissions, bookings, and persistence. Vercel uses Turso/libSQL. Local development uses Turso when both Turso environment variables are set, or SQLite otherwise; automated tests always use isolated SQLite fixtures.
 
 ## Roles and permissions
 
@@ -48,4 +48,4 @@ Follow the root [README](../README.md) for prerequisites, environment configurat
 - No email verification, OTP/SMS, or email-based password recovery.
 - One general ticket price per event.
 - Event uploads are stored as bounded data URLs in the configured database; large media storage is not implemented.
-- Production uses the Turso database provisioned through Vercel Marketplace. Vercel injects its URL and auth token into the connected environment; local SQLite data is not copied to production. The current production database starts empty and receives its schema automatically from the API.
+- Production uses the Turso database provisioned through Vercel Marketplace. Vercel injects its URL and auth token into the connected environment; local SQLite data is not copied to production. Local development can use the same Turso database by configuring both values in `backend/.env`. This shares remote data with production, so the local demo seeder refuses to write to Turso. The API initializes the schema automatically.

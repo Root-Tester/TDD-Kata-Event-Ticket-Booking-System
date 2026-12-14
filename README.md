@@ -15,8 +15,8 @@ Event ownership and permissions are enforced by the backend. Events display the 
 ## Technology
 
 - **Frontend:** React 19, Vite, Tailwind CSS 4, Vitest, and React Testing Library.
-- **Backend:** Node.js ES modules, Express 5, Zod validation, bcrypt password hashing, JWT access tokens, `better-sqlite3` for local SQLite, and `@libsql/client` for the remote database.
-- **Database:** SQLite under `backend/.data/` for local development and tests; Turso/libSQL for durable Vercel deployments.
+- **Backend:** Node.js ES modules, Express 5, Zod validation, bcrypt password hashing, JWT access tokens, `better-sqlite3` for SQLite tests/local fallback, and `@libsql/client` for Turso/libSQL.
+- **Database:** Vercel uses Turso/libSQL. Local backend uses Turso when both `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` are set; otherwise it uses SQLite under `backend/.data/`. Automated tests always use isolated SQLite fixtures.
 
 ## Prerequisites
 
@@ -112,7 +112,7 @@ In terminal 1, still in `backend/`:
 npm.cmd start
 ```
 
-The API starts at `http://localhost:4000` by default. SQLite tables are initialized automatically and the configured platform administrator is seeded. Keep the terminal open while using the app. To add a sample event for local development, run `npm.cmd run seed:demo` from `backend/`; this command refuses to run when `NODE_ENV=production`.
+The API starts at `http://localhost:4000` by default. It initializes the configured database and seeds the configured platform administrator. With both Turso variables configured, local requests use the same remote Turso database as that environment; without them, the backend uses SQLite under `backend/.data/`. Keep the terminal open while using the app. The demo seeder is restricted to local SQLite so it cannot insert sample data into a shared Turso database.
 
 ### 5. Install and start the frontend
 
@@ -126,7 +126,7 @@ npm.cmd run dev
 
 Open the URL printed by Vite, normally `http://localhost:5173`. The Vite development server forwards `/api` requests to the local backend at `http://localhost:4000`. Both terminals must remain open. Press Ctrl+C in each terminal to stop its server.
 
-The local SQLite database is created under `backend/.data/`. It is ignored by Git and is not included in a clone. Back up this directory if you need to preserve local development data.
+When SQLite is selected, its database file is created under `backend/.data/`. It is ignored by Git and is not included in a clone. When Turso is selected, local changes are made to that remote database and are shared with its other connected deployments. Backend tests set `NODE_ENV=test` and use SQLite fixtures regardless of Turso credentials; do not point destructive test commands at production data.
 
 ## Project workflows
 
@@ -151,7 +151,7 @@ npm.cmd run lint
 npm.cmd run build
 ```
 
-The latest recorded run lists **331 backend tests passing** and **46 frontend tests passing**. Frontend lint and the production build also passed. See [docs/TEST_REPORT.md](docs/TEST_REPORT.md) for the run date, commands, and verification limits; rerun the commands for fresh results.
+The latest recorded run lists **332 backend tests passing** and **49 frontend tests passing**. Frontend lint and the production build also passed. See [docs/TEST_REPORT.md](docs/TEST_REPORT.md) for the run date, commands, and verification limits; rerun the commands for fresh results.
 
 GitHub Actions runs the backend tests and frontend tests, lint, and build on pushes to `main`/`master` and pull requests targeting those branches. The workflow is [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 
@@ -163,7 +163,7 @@ The repository is configured as one Vercel project: Vercel builds the React fron
 
 In the Vercel team dashboard, open **Marketplace**, choose [Turso Cloud](https://vercel.com/marketplace/tursocloud), and install its **database** product. Connect it to the `eventsphere` Vercel project and select **Production**. Accept Turso's marketplace terms if prompted. Turso provisions the remote SQLite-compatible database and injects `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` into the selected Vercel environment. The current project resource is named `eventsphere-db`.
 
-The deployed backend uses `@libsql/client` to connect to the Vercel Marketplace database. Do not create or upload a SQLite database file to Vercel: function filesystems are temporary. New database tables are initialized automatically when the API starts. The Turso database starts empty; Vercel does not copy local data from `backend/.data/`.
+The deployed backend uses `@libsql/client` to connect to the Vercel Marketplace database. Do not create or upload a SQLite database file to Vercel: function filesystems are temporary. New database tables are initialized automatically when the API starts. A newly provisioned Turso database starts empty; Vercel does not copy local data from `backend/.data/`.
 
 ### 2. Import the GitHub repository into Vercel
 
@@ -193,9 +193,9 @@ Do not prefix these backend values with `VITE_`. Never commit real credentials o
 
 ### 4. Deploy and check the app
 
-Deploy the project from Vercel, or push a commit to the connected production branch. Once the deployment is Ready, check `/api/health`; it should return HTTP 200 with a JSON success response. Check `/api/events`; a new database should return HTTP 200 with an empty events array until events are added. Register a test account and sign in using the Platform Admin credentials configured above. Future pushes to the production branch deploy automatically; pull requests receive Vercel preview deployments. The current `eventsphere` project has Vercel SSO Deployment Protection disabled so the public app and API are reachable without a Vercel account; EventSphere still enforces its own account authentication and role permissions. If you enable Vercel Deployment Protection later, visitors will need Vercel access as well.
+Deploy the project from Vercel, or push a commit to the connected production branch. Once the deployment is Ready, check `/api/health`; it should return HTTP 200 with a JSON success response. Check `/api/events`; a new database returns an empty event list until events are added. Register a test account and sign in using the Platform Admin credentials configured above. Future pushes to the production branch deploy automatically; pull requests receive Vercel preview deployments. Page visits on deployment-specific Vercel URLs redirect to the canonical production host so browser cookies remain on one host. The current `eventsphere` project has Vercel SSO Deployment Protection disabled so the public app and API are reachable without a Vercel account; EventSphere still enforces its own account authentication and role permissions. If you enable Vercel Deployment Protection later, visitors will need Vercel access as well.
 
-For local development and tests, the backend uses SQLite under `backend/.data/`. To run against the same remote Turso database locally, provide both Turso variables to the backend process; this is optional. Never use the same production database for tests that delete or mutate fixtures. Vercel configuration references: [Express on Vercel](https://vercel.com/docs/frameworks/backend/express), [Git deployments](https://vercel.com/docs/deployments/git), and [Marketplace storage](https://vercel.com/docs/marketplace-storage).
+For local development, provide both Turso variables in `backend/.env` to connect to Turso; if either is absent, the backend uses SQLite. Automated backend tests always select SQLite. Do not run destructive test commands against a shared Turso database. Vercel configuration references: [Express on Vercel](https://vercel.com/docs/frameworks/backend/express), [Git deployments](https://vercel.com/docs/deployments/git), and [Marketplace storage](https://vercel.com/docs/marketplace-storage).
 
 ## My AI Usage
 

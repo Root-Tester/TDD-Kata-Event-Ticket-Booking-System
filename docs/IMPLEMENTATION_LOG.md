@@ -17,6 +17,8 @@ The existing Git history already contained work for event update/delete/inventor
 - Appearance preferences are Light, Dark, or System and are stored per browser.
 - No email verification, OTP/SMS, email password reset, payments, payment simulation, refunds, or KYC were introduced.
 - Existing local SQLite data remains in place; local schema extensions are additive. Turso uses its own initialized schema and does not automatically import local data.
+- Local backend development now uses the Vercel Production Turso credentials from the ignored `backend/.env`; backend test runs continue to use SQLite fixtures. The demo seeder refuses to write to a remote database.
+- Fixed stale HTML caching, redirected deployment-specific page visits to the production host, constrained unbroken event descriptions on mobile, and returned customers to the event after login. A browser trace before this release showed a rejected refresh and no booking request, so booking requires a fresh customer login.
 
 ## Work completed from user feedback
 
@@ -40,19 +42,19 @@ The existing Git history already contained work for event update/delete/inventor
 
 Latest full verification recorded after the implementation changes:
 
-- Backend: 331 tests passed, 0 failed (10 suites).
-- Frontend: 46 tests passed, 0 failed (4 files).
+- Backend: 332 tests passed, 0 failed.
+- Frontend: 49 tests passed, 0 failed (5 files).
 - Frontend ESLint: passed.
 - Frontend Vite production build: passed.
 - Root workspace build and Vercel Express entry syntax checks: passed.
 - Node.js runtime aligned to 24.x for local setup, GitHub Actions, and Vercel; root Express dependency is declared so the deployed entry point can resolve it.
-- Current release commit `abc22d5` (`feat: connect Turso with libsql client`) is deployed to Vercel Production on Node.js 24.x.
-- Backend suite after the Turso driver change: 331 passed, 0 failed. Frontend suite: 46 passed, 0 failed. Frontend lint and root production build passed.
-- Live Production API checks return HTTP 200 for `/api/health` and `/api/events`; the new database currently returns an empty events array. No local SQLite data was imported.
-- After disabling Vercel SSO protection, an unauthenticated direct `/api/health` request returns HTTP 200 and `/api/auth/refresh` returns the expected application HTTP 401 JSON when no EventSphere refresh cookie is present, rather than redirecting to Vercel SSO.
+- Current release commit `81ea963` (`feat: fix mobile event booking and production sessions`) is deployed to Vercel Production on Node.js 24.x.
+- Frontend lint and root production build passed. A separate Vercel entry test verified deployment-host redirects preserve the path.
+- Live Production API checks return HTTP 200 for `/api/health` and `/api/events`; the database currently contains one event. Local Turso credentials were verified with read-only queries, and no SQLite data was copied.
+- After disabling Vercel SSO protection, an unauthenticated direct `/api/health` request returns HTTP 200 and `/api/auth/refresh` returns the expected application HTTP 401 JSON when no EventSphere refresh cookie is present, rather than redirecting to Vercel SSO. The reported browser trace returned 401 from refresh and contained no booking POST; it did not verify a production booking with an authenticated customer.
 
 Tests include refresh-token session lifecycle/security, role boundaries, event ownership, booking inventory/quantity totals, event artwork validation/persistence, category selection behavior, and appearance preference persistence.
 
 ## Release handling
 
-Detailed current results are in [TEST_REPORT.md](TEST_REPORT.md). Local installation and startup instructions are in the root [README](../README.md). The new Turso database was provisioned empty; the prior local SQLite database was not reset or modified.
+Detailed current results are in [TEST_REPORT.md](TEST_REPORT.md). Local installation and startup instructions are in the root [README](../README.md). Local SQLite files were not reset or imported into Turso.
