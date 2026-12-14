@@ -50,6 +50,7 @@ app.use((req, res, next) => {
       req.path.startsWith('/assets/') ||
       req.path.startsWith('/images/') ||
       req.path === '/robots.txt' ||
+      req.path === '/google9c9be831ec2f5aff.html' ||
       req.path === '/favicon.svg' ||
       req.path === '/icons.svg';
 
