@@ -49,6 +49,7 @@ app.use((req, res, next) => {
     const isStaticAsset =
       req.path.startsWith('/assets/') ||
       req.path.startsWith('/images/') ||
+      req.path === '/robots.txt' ||
       req.path === '/favicon.svg' ||
       req.path === '/icons.svg';
 
