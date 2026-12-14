@@ -294,7 +294,9 @@ function AuthPage({ mode, navigate }) {
         }
       } else if (response.status === 200) {
         login(result.token, result.user);
-        navigate(['admin', 'platform_admin'].includes(result.user.role) ? '/admin' : result.user.role === 'organiser' ? '/organiser' : '/dashboard');
+        const returnTo = new URLSearchParams(window.location.search).get('returnTo');
+        const safeEventReturn = result.user.role === 'customer' && /^\/events\/\d+$/.test(returnTo || '');
+        navigate(safeEventReturn ? returnTo : ['admin', 'platform_admin'].includes(result.user.role) ? '/admin' : result.user.role === 'organiser' ? '/organiser' : '/dashboard');
       } else if (response.status === 401) {
         setType('error');
         setMessage(result?.message || 'Invalid email or password');
@@ -504,7 +506,7 @@ function BrowseEventsPage({ navigate }) {
 }
 
 function EventDetailsPage({ eventId, navigate }) {
-  const { authorizedRequest, isAuthenticated } = useAuth();
+  const { authorizedRequest, isAuthenticated, user } = useAuth();
   const [event, setEvent] = useState(null);
   const [quantity, setQuantity] = useState(1);
   const [loading, setLoading] = useState(true);
@@ -531,7 +533,11 @@ function EventDetailsPage({ eventId, navigate }) {
 
   const book = async () => {
     if (!isAuthenticated) {
-      navigate('/login');
+      navigate(`/login?returnTo=${encodeURIComponent(`/events/${eventId}`)}`);
+      return;
+    }
+    if (user?.role !== 'customer') {
+      setError('Only customer accounts can book tickets. Please log in with a customer account.');
       return;
     }
     if (
@@ -574,23 +580,23 @@ function EventDetailsPage({ eventId, navigate }) {
   if (!event) return <main className="flex flex-1 items-center bg-slate-950 px-4 py-12 text-slate-100 sm:px-6"><section className="mx-auto w-full max-w-xl rounded-3xl border border-slate-800 bg-slate-900 p-8 text-center shadow-xl"><p className="text-xs font-bold uppercase tracking-widest text-indigo-300">EventSphere</p><h1 className="mt-2 text-2xl font-bold text-white">We couldn’t find this event</h1><p className="mt-2 text-slate-400">It may have been removed or the link may be incorrect.</p><button type="button" onClick={() => navigate('/events')} className="mt-5 rounded-xl bg-indigo-500 px-5 py-3 font-semibold text-white hover:bg-indigo-400">Browse events</button></section></main>;
 
   return (
-    <main className="flex-1 bg-slate-950 px-6 py-10 text-slate-100">
-      <section className="mx-auto max-w-5xl overflow-hidden rounded-3xl border border-slate-800 bg-slate-900 shadow-2xl shadow-black/20">
-        <div className="event-artwork-banner relative h-56 sm:h-96"><img src={eventImage(event)} alt={`${event.category} event artwork`} className="h-full w-full object-cover"/><div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/10 to-transparent"/><div className="absolute bottom-6 left-6 right-6 sm:left-10"><p className="inline-flex rounded-full border border-white/20 bg-slate-950/60 px-3 py-1 text-sm font-semibold text-indigo-200 backdrop-blur">{event.category}</p><h1 className="mt-3 max-w-4xl text-3xl font-extrabold text-white sm:text-4xl lg:text-5xl">{event.name}</h1></div></div>
+    <main className="min-w-0 flex-1 bg-slate-950 px-4 py-8 text-slate-100 sm:px-6 sm:py-10">
+      <section className="mx-auto w-full max-w-5xl overflow-hidden rounded-3xl border border-slate-800 bg-slate-900 shadow-2xl shadow-black/20">
+        <div className="event-artwork-banner relative h-56 sm:h-96"><img src={eventImage(event)} alt={`${event.category} event artwork`} className="h-full w-full object-cover"/><div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/10 to-transparent"/><div className="absolute bottom-6 left-6 right-6 sm:left-10"><p className="inline-flex rounded-full border border-white/20 bg-slate-950/60 px-3 py-1 text-sm font-semibold text-indigo-200 backdrop-blur">{event.category}</p><h1 className="mt-3 max-w-4xl break-words text-3xl font-extrabold text-white sm:text-4xl lg:text-5xl">{event.name}</h1></div></div>
         <div className="p-6 sm:p-10">
-        <div className="mt-6 grid gap-8 md:grid-cols-[1fr_280px]">
-          <div className="space-y-3 text-slate-300">
-            <p><span className="font-semibold text-white">Venue:</span> {event.venue}</p>
+        <div className="mt-6 grid min-w-0 grid-cols-1 gap-8 md:grid-cols-[minmax(0,1fr)_280px]">
+          <div className="min-w-0 space-y-3 text-slate-300">
+            <p className="break-words"><span className="font-semibold text-white">Venue:</span> {event.venue}</p>
             <p><span className="font-semibold text-white">Date:</span> {formatDate(event.date_time)}</p>
             <p><span className="font-semibold text-white">Available seats:</span> {event.available_seats}</p>
-            {event.description && <section className="rounded-xl border border-slate-700 bg-slate-950/30 p-5"><h2 className="text-lg font-bold text-white">About this event</h2><p className="mt-2 whitespace-pre-wrap leading-relaxed text-slate-300">{event.description}</p></section>}
+            {event.description && <section className="min-w-0 rounded-xl border border-slate-700 bg-slate-950/30 p-5"><h2 className="text-lg font-bold text-white">About this event</h2><p className="mt-2 break-words whitespace-pre-wrap leading-relaxed text-slate-300 [overflow-wrap:anywhere]">{event.description}</p></section>}
             {event.poster_name && <section className="rounded-xl border border-slate-700 bg-slate-950/30 p-5"><h2 className="text-lg font-bold text-white">Event contact</h2><p className="mt-2 text-slate-300">Posted by {event.poster_name}</p>{event.poster_organisation_name && <p className="mt-1 text-slate-400">{event.poster_organisation_name}</p>}{event.poster_email && <a className="mt-1 block break-all text-indigo-300 hover:text-indigo-200" href={`mailto:${event.poster_email}`}>{event.poster_email}</a>}{event.poster_contact_number && <a className="mt-1 block text-indigo-300 hover:text-indigo-200" href={`tel:${event.poster_contact_number}`}>{event.poster_contact_number}</a>}</section>}
             <div className="rounded-xl border border-slate-700 p-4">
               <p className="font-semibold text-white">General Admission</p>
               <p className="mt-1 text-indigo-300">{formatPrice(event.ticket_price)} per ticket</p>
             </div>
           </div>
-          <aside className="rounded-xl border border-slate-700 p-5">
+          <aside className="min-w-0 rounded-xl border border-slate-700 p-5">
             <p className="text-sm text-slate-400">Price per ticket</p><p className="mt-1 text-2xl font-bold text-white">{formatPrice(event.ticket_price)}</p>
             <label htmlFor="quantity" className="block text-sm font-semibold">Quantity</label>
             <input
@@ -606,7 +612,7 @@ function EventDetailsPage({ eventId, navigate }) {
             {error && <div className="mt-4"><StatusBanner message={error} type="error" /></div>}
             {confirmation && <div className="mt-4"><StatusBanner message={confirmation} type="success" /></div>}
             <button type="button" disabled={pending || event.available_seats < 1} onClick={book} className="mt-4 w-full rounded-lg bg-indigo-500 px-4 py-3 font-semibold text-white disabled:opacity-60">
-              {pending ? 'Booking...' : 'Book tickets'}
+              {pending ? 'Booking...' : !isAuthenticated ? 'Log in to book tickets' : 'Book tickets'}
             </button>
             {isAuthenticated && <form onSubmit={reportEvent} className="mt-5 border-t border-slate-700 pt-4"><label htmlFor="report-reason" className="text-sm font-semibold">Report an issue</label><textarea id="report-reason" required minLength={5} maxLength={500} value={reportReason} onChange={(e)=>setReportReason(e.target.value)} className={`${INPUT_CLASS} mt-2 min-h-20`} placeholder="Tell our team what concerns you"/><button className="mt-2 text-sm font-semibold text-indigo-300">Submit report</button>{reportMessage && <p role="status" className="mt-2 text-sm text-slate-300">{reportMessage}</p>}</form>}
           </aside>
@@ -1394,10 +1400,11 @@ function AppShell() {
   }, [path]);
 
   const navigate = (nextPath) => {
-    if (readPath() !== nextPath) {
-      window.history.pushState({}, '', nextPath);
+    const nextUrl = new URL(nextPath, window.location.origin);
+    if (window.location.pathname + window.location.search !== nextUrl.pathname + nextUrl.search) {
+      window.history.pushState({}, '', `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`);
     }
-    setPath(nextPath);
+    setPath(nextUrl.pathname);
   };
 
   let page;

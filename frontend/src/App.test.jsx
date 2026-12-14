@@ -422,6 +422,71 @@ const createRouteAwareLoginFetchMock = (loginResponseFactory = createLoginSucces
 };
 
 describe('Customer login', () => {
+  it('returns an unauthenticated ticket buyer to the event after customer login', async () => {
+    window.history.pushState({}, '', '/events/1');
+    const event = {
+      id: 1,
+      name: 'Mobile Test Event',
+      venue: 'Central Hall',
+      category: 'Music',
+      description: 'k'.repeat(120),
+      date_time: '2027-06-20T18:00:00.000Z',
+      ticket_price: 25000,
+      available_seats: 80,
+    };
+    const fetchMock = vi.fn(async (url) => {
+      if (url === '/api/auth/refresh') {
+        return {
+          ok: false,
+          status: 401,
+          headers: new Headers({ 'content-type': 'application/json' }),
+          json: vi.fn().mockResolvedValue({ success: false }),
+        };
+      }
+      if (url === '/api/events/1') {
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers({ 'content-type': 'application/json' }),
+          json: vi.fn().mockResolvedValue({ success: true, event }),
+        };
+      }
+      if (url === '/api/auth/login') {
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers({ 'content-type': 'application/json' }),
+          json: vi.fn().mockResolvedValue({
+            success: true,
+            token: 'customer-access-token',
+            user: { id: 3, name: 'Test Customer', role: 'customer' },
+          }),
+        };
+      }
+      return {
+        ok: false,
+        status: 404,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: vi.fn().mockResolvedValue({ success: false }),
+      };
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: 'Mobile Test Event' })).toBeInTheDocument();
+    expect(screen.getByText(event.description)).toHaveClass('break-words');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Log in to book tickets' }));
+    expect(await screen.findByRole('heading', { name: 'Login to your account' })).toBeInTheDocument();
+    expect(window.location.search).toBe('?returnTo=%2Fevents%2F1');
+
+    const loginForm = screen.getByLabelText(/email/i).closest('form');
+    submitLoginForm(loginForm);
+
+    expect(await screen.findByRole('heading', { name: 'Mobile Test Event' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Book tickets' })).toBeInTheDocument();
+  });
+
   it('provides a Login action from the landing and registration experience', () => {
     render(<App />);
 

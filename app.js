@@ -1,19 +1,32 @@
 // Vercel discovers this Express entrypoint and serves the API as a Function.
 import express from 'express';
-import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 const app = express();
 const frontendDirectory = path.join(process.cwd(), 'public');
 const frontendIndex = path.join(frontendDirectory, 'index.html');
-const frontendHtml = readFileSync(frontendIndex, 'utf8');
 
 // This app serves a content-hashed Vite bundle. Express's default weak ETag
 // can collide for index files with equal size and preserved timestamps, causing
 // browsers to reuse HTML that points at an asset from an older deployment.
 app.set('etag', false);
 
+const canonicalProductionHost = (
+  process.env.VERCEL_PROJECT_PRODUCTION_URL || 'eventsphere-theta-seven.vercel.app'
+).toLowerCase();
+
 app.use((req, res, next) => {
+  const requestHost = req.get('host')?.toLowerCase();
+  if (
+    process.env.VERCEL &&
+    req.path !== '/api' &&
+    !req.path.startsWith('/api/') &&
+    ['GET', 'HEAD'].includes(req.method) &&
+    requestHost !== canonicalProductionHost
+  ) {
+    return res.redirect(308, `https://${canonicalProductionHost}${req.originalUrl}`);
+  }
+
   if (req.path === '/api' || req.path.startsWith('/api/')) {
     import('./backend/src/app.js')
       .then(({ default: backendApp }) => backendApp(req, res, next))
@@ -58,7 +71,9 @@ app.use((req, res, next) => {
     }
 
     res.setHeader('Cache-Control', 'no-store, max-age=0, must-revalidate');
-    res.type('html').status(200).send(frontendHtml);
+    res.sendFile(frontendIndex, { cacheControl: false, lastModified: false }, (error) => {
+      if (error) next(error);
+    });
     return;
   }
 
